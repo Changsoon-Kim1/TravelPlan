@@ -177,6 +177,7 @@ window.App = (function () {
       S.places.push(saved);
       TPMap.clearFound();
       TPMap.setPlacePins(S.places);
+      persist();
       toast('지도에 ⭐ 표시했어요');
     } catch (err) { toast(err.message || '표시하지 못했어요', 'err'); }
   }
@@ -187,6 +188,7 @@ window.App = (function () {
       await TPData.deletePlace(id);
       S.places = S.places.filter((x) => x.id !== id);
       TPMap.setPlacePins(S.places);
+      persist();
       toast('표시를 해제했어요');
     } catch (err) { toast(err.message || '해제하지 못했어요', 'err'); }
   }
@@ -294,14 +296,20 @@ window.App = (function () {
   // 다른 여행으로 전환 (id 가 null 이면 첫 여행/빈 화면)
   async function switchTrip(id) {
     if (id) TPData.selectTrip(id);
-    $('#loading').hidden = false;
+    TPPanel.close();
+    let cached = null;
+    try { cached = id ? await TPData.loadCached() : null; } catch (e) { cached = null; }
+    if (cached && cached.trip.id === id) { S.cachedAt = cached.savedAt; applyData(cached, false); showView(S.view); setSync('checking'); }
+    else { cached = null; $('#loading').hidden = false; }
     try {
-      TPPanel.close();
       const data = await TPData.loadAll();
-      applyData(data, false);
-      if (!data.trip) TPTrips.open({ create: true });
-      showView(S.view);
-    } catch (err) { toast(err.message || '여행을 불러오지 못했어요', 'err'); }
+      lastServerAt = Date.now(); setSync('server');
+      if (cached) applyIfChanged(data);
+      else { applyData(data, false); if (!data.trip) TPTrips.open({ create: true }); showView(S.view); }
+    } catch (err) {
+      if (cached) setSync('offline', cached.savedAt);
+      toast(err.message || '여행을 불러오지 못했어요', 'err');
+    }
     finally { $('#loading').hidden = true; }
   }
 
@@ -312,22 +320,50 @@ window.App = (function () {
     if (S.filter === 'sched') applyFilter();
     TPPanel.refreshSchedule();
     TPCalendar.render();
+    persist();
+  }
+
+  // ---- 서버 확인 상태 (지도 왼쪽 아래 버전 옆) ----
+  let VER = '', lastServerAt = 0;
+  const hhmm = (t) => {
+    const d = new Date(t), n = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (d.toDateString() === n.toDateString()) return hm;
+    const y = new Date(n); y.setDate(n.getDate() - 1);
+    return (d.toDateString() === y.toDateString() ? '어제 ' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + hm;
+  };
+  function setSync(kind, t) {
+    const el = $('#appVer'); if (!el) return;
+    if (!VER) VER = el.textContent.trim();
+    el.classList.toggle('warn', kind === 'offline');
+    el.textContent = VER + (kind === 'server' ? '' : kind === 'checking' ? ' · 저장본 표시 · 서버 확인 중…'
+      : ' · ⚠ 서버 응답 없음 · ' + (t ? hhmm(t) + ' 저장본' : '저장본'));
+  }
+  const routeSig = (r) => Object.keys(r).sort().map((k) => k + ':' + r[k].length + ':' + (r[k][0] || []).join('/')).join(',');
+  // 서버에서 받은 내용이 지금 화면과 다르면 반영 (바뀐 게 있으면 true)
+  function applyIfChanged(data) {
+    if (!data.trip || !S.trip || data.trip.id !== S.trip.id) { applyData(data, false); if (!data.trip) TPTrips.open({ create: true }); return true; }
+    const before = JSON.stringify([S.events, S.places, routeSig(S.routes), S.extras, S.trip.title, S.trip.start_date, S.trip.end_date, S.trip.share_enabled, S.trip.share_can_edit, S.trip.can_edit]);
+    const sorted = data.events.slice().sort(C.compareEvents);
+    const after = JSON.stringify([sorted, data.places || [], routeSig(data.routes || {}), data.extras || [], data.trip.title, data.trip.start_date, data.trip.end_date, data.trip.share_enabled, data.trip.share_can_edit, data.trip.can_edit]);
+    if (before === after) { S.routes = data.routes || S.routes; return false; }
+    applyData(data, true);
+    return true;
   }
 
   async function refresh(silent) {
     if (!S.trip) return;
     try {
       const data = await TPData.loadAll();
-      if (!data.trip || data.trip.id !== S.trip.id) { applyData(data, false); if (!data.trip) TPTrips.open({ create: true }); return; }
-      const before = JSON.stringify([S.events, S.places, Object.keys(S.routes).length, S.extras, S.trip.share_enabled, S.trip.share_can_edit, S.trip.can_edit]);
-      const sorted = data.events.slice().sort(C.compareEvents);
-      const after = JSON.stringify([sorted, data.places || [], Object.keys(data.routes || {}).length, data.extras || [], data.trip.share_enabled, data.trip.share_can_edit, data.trip.can_edit]);
-      if (before !== after) { applyData(data, true); if (!silent) toast('최신 내용으로 갱신했어요'); }
-      else if (!silent) toast('이미 최신이에요');
+      lastServerAt = Date.now(); setSync('server');
+      const changed = applyIfChanged(data);
+      if (!silent) toast(changed ? '최신 내용으로 갱신했어요' : '이미 최신이에요');
     } catch (err) {
+      if (TPData.mode() === 'none') return; // 로그인 만료: 접속 화면으로 이미 넘어감
+      setSync('offline', lastServerAt || S.cachedAt);
       if (!silent) toast(err.message || '새로고침하지 못했어요', 'err');
     }
   }
+  function persist() { TPData.persist(S.events, S.places); }
 
   // ---------- 시작 ----------
   async function boot() {
@@ -337,13 +373,36 @@ window.App = (function () {
   async function bootInner() {
     const mode = await TPData.init();
     if (mode === 'none') { showGate('로그인하거나, 받은 공유 링크로 접속해 주세요.'); return; }
+    // 1) 이 기기 저장본이 있으면 서버를 기다리지 않고 바로 보여 준다
+    let cached = null;
+    try { cached = await TPData.loadCached(); } catch (e) { cached = null; }
+    if (cached) {
+      S.cachedAt = cached.savedAt;
+      applyData(cached, false);
+      hideGate(); showView(S.view);
+      $('#loading').hidden = true;
+      setSync('checking');
+    }
+    // 2) 서버에서 최신 내용을 받아 다르면 바꾼다
     try {
       const data = await TPData.loadAll();
-      applyData(data, false);
-      hideGate();
-      showView(S.view);
-      if (!data.trip) TPTrips.open({ create: true });
+      lastServerAt = Date.now(); setSync('server');
+      if (cached) applyIfChanged(data);
+      else {
+        applyData(data, false);
+        hideGate();
+        showView(S.view);
+        if (!data.trip) TPTrips.open({ create: true });
+      }
     } catch (err) {
+      if (TPData.mode() === 'none' && err.raw !== 'invalid_token') return; // 로그인 만료: 접속 화면으로 이미 넘어감
+      if (cached && err.raw !== 'invalid_token' && err.status !== 401) {
+        setSync('offline', cached.savedAt);
+        const old = Date.now() - cached.savedAt > TPCache.PLAN_WARN_MS;
+        toast('서버 응답이 없어 이 기기 저장본(' + hhmm(cached.savedAt) + ')으로 보여 줘요' + (old ? ' — 3일 넘게 지난 내용이라 최신이 아닐 수 있어요' : ''), old ? 'err' : undefined);
+        return;
+      }
+      if (cached) resetState();
       if (err.raw === 'invalid_token') {
         TPData.forgetShareToken();
         showGate(err.message + ' 링크를 다시 받아 주세요.', { error: true });

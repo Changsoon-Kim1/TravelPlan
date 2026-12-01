@@ -21,6 +21,7 @@
 ```
 index.html          화면
 css/style.css
+js/cache.js         이 기기 저장본(IndexedDB): 계획은 열 때마다 서버와 비교, 3일 지나면 경고·14일 지나면 폐기, 코스 경로는 바뀐 것만 받음
 js/courses.js       올레 + 내가 추가한 코스(한라산·오름) 목록
 js/core.js          순수 로직(색 배정, 시간 겹침, GPX 파싱/단순화) — tests/ 로 검증
 js/api.js           Supabase 연동 (소유자 로그인 / 공유 링크 RPC)

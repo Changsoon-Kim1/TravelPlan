@@ -112,6 +112,37 @@
     return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
+  // ---- 이 기기 저장본(TPCache) ----
+  const scope = () => (mode === 'owner' && session ? 'o:' + (session.email || '') : mode === 'guest' && shareToken ? 'g:' + shareToken : null);
+  // 코스 경로: 목록(수정 시각)만 받고, 바뀐 코스의 경로만 서버에서 받는다
+  async function loadRoutes(isOlle) {
+    if (!isOlle) return { routes: {}, extras: [] };
+    const sc = scope(), c = (await TPCache.getRoutes(sc)) || { u: {}, paths: {} };
+    const meta = mode === 'guest'
+      ? ((await rpc('shared_route_meta', { p_token: shareToken })) || [])
+      : (await rest('course_routes?select=course_id,updated_at,name,category&limit=1000')).map((r) => ({ id: r.course_id, u: r.updated_at, name: r.name, category: r.category }));
+    const need = meta.filter((m) => !(c.paths && c.paths[m.id]) || (c.u || {})[m.id] !== m.u).map((m) => m.id);
+    const got = {};
+    for (let i = 0; i < need.length; i += 12) {
+      const ids = need.slice(i, i + 12);
+      if (mode === 'guest') Object.assign(got, (await rpc('shared_routes_some', { p_token: shareToken, p_ids: ids })) || {});
+      else (await rest('course_routes?select=course_id,path&course_id=in.(' + encodeURIComponent(ids.map((x) => '"' + x + '"').join(',')) + ')'))
+        .forEach((r) => { got[r.course_id] = r.path; });
+    }
+    const routes = {}, u = {};
+    meta.forEach((m) => { const p = got[m.id] || (c.paths || {})[m.id]; if (p) { routes[m.id] = p; u[m.id] = m.u; } });
+    const extras = meta.filter((m) => m.category && routes[m.id]).map((m) => ({ id: m.id, name: m.name, category: m.category }));
+    TPCache.setRoutes(sc, { u, paths: routes, extras, checkedAt: Date.now() });
+    return { routes, extras };
+  }
+  function savePlan(res) {
+    const sc = scope();
+    if (!sc || !res || !res.trip) return;
+    const key = mode === 'guest' ? '_' : res.trip.id;
+    TPCache.setPlan(sc, key, { trip: res.trip, trips: res.trips || null, events: res.events, places: res.places });
+    if (mode === 'owner') TPCache.set(sc + '|last', res.trip.id);
+  }
+
   const Data = {
     setAuthLostHandler(fn) { onAuthLost = fn; },
     mode: () => mode,
@@ -129,13 +160,10 @@
       if (saved) {
         try {
           session = JSON.parse(saved);
-          await ensureFresh();
-          mode = 'owner';
+          if (!session || !session.refresh_token) throw new Error('bad');
+          mode = 'owner';            // 토큰 갱신은 첫 서버 요청 때 한다(서버가 느려도 저장본을 바로 보여 주려고)
           return mode;
-        } catch (e) {
-          if (e.status === undefined) dropSession();          // 저장된 값이 깨진 경우
-          else if (e.status === 0 && session) { mode = 'owner'; return mode; } // 오프라인: 로그인은 유지
-        }
+        } catch (e) { dropSession(); }
       }
       mode = shareToken ? 'guest' : 'none';
       return mode;
@@ -144,8 +172,8 @@
       saveSession(await authRequest('password', { email, password }));
       mode = 'owner';
     },
-    logout() { dropSession(); mode = shareToken ? 'guest' : 'none'; trip = null; },
-    forgetShareToken() { lsDel(LS_TOKEN); shareToken = null; },
+    logout() { TPCache.clearScope(scope()); dropSession(); mode = shareToken ? 'guest' : 'none'; trip = null; },
+    forgetShareToken() { if (shareToken) TPCache.clearScope('g:' + shareToken); lsDel(LS_TOKEN); shareToken = null; },
 
     shareLink() {
       if (!trip || !trip.share_token) return '';
@@ -158,10 +186,10 @@
         const bundle = await rpc('shared_bundle', { p_token: shareToken });
         if (!bundle) { throw new ApiError('invalid_token', 400); }
         trip = normTrip(bundle.trip);
-        const routes = trip.mode === 'olle' ? ((await rpc('shared_routes', { p_token: shareToken })) || {}) : {};
-        let extras = [];
-        if (trip.mode === 'olle') { try { extras = (await rpc('shared_course_meta', { p_token: shareToken })) || []; } catch (e) { extras = []; } }
-        return { trip, events: (bundle.events || []).map(normEvent), routes, extras, places: (bundle.places || []).map(normPlace) };
+        const r = await loadRoutes(trip.mode === 'olle');
+        const res = { trip, events: (bundle.events || []).map(normEvent), routes: r.routes, extras: r.extras, places: (bundle.places || []).map(normPlace) };
+        savePlan(res);
+        return res;
       }
       if (mode !== 'owner') throw new ApiError('로그인이 필요합니다.', 401);
       const list = (await rest('trips?select=*&order=start_date.asc&limit=200')).map(normTrip);
@@ -170,15 +198,34 @@
       const want = lsGet(LS_TRIP);
       trip = Object.assign({}, list.find((t) => t.id === want) || list[0], { can_edit: true });
       lsSet(LS_TRIP, trip.id);
-      const [evs, rts, pls] = await Promise.all([
+      const [evs, r, pls] = await Promise.all([
         rest('trip_events?trip_id=eq.' + trip.id + '&select=*&order=day.asc&limit=1000'),
-        trip.mode === 'olle' ? rest('course_routes?select=course_id,path,name,category') : Promise.resolve([]),
+        loadRoutes(trip.mode === 'olle'),
         rest('trip_places?trip_id=eq.' + trip.id + '&select=*&order=created_at.asc&limit=500')
       ]);
-      const routes = {};
-      const extras = [];
-      rts.forEach((r) => { routes[r.course_id] = r.path; if (r.category) extras.push({ id: r.course_id, name: r.name, category: r.category }); });
-      return { trip, trips: list, events: evs.map(normEvent), routes, extras, places: pls.map(normPlace) };
+      const res = { trip, trips: list, events: evs.map(normEvent), routes: r.routes, extras: r.extras, places: pls.map(normPlace) };
+      savePlan(res);
+      return res;
+    },
+
+    /** 이 기기 저장본(서버를 기다리지 않고 바로 보여 줄 것). 없거나 너무 오래되면 null */
+    async loadCached() {
+      const sc = scope();
+      if (!sc) return null;
+      const id = mode === 'guest' ? '_' : (lsGet(LS_TRIP) || (await TPCache.get(sc + '|last')));
+      if (!id) return null;
+      const p = await TPCache.getPlan(sc, id);
+      if (!p || !p.trip) return null;
+      const rc = (await TPCache.getRoutes(sc)) || {};
+      const olle = p.trip.mode !== 'general';
+      if (mode === 'owner') { trips = p.trips || [p.trip]; trip = Object.assign({}, p.trip, { can_edit: true }); } else trip = p.trip;
+      return { trip, trips: p.trips || undefined, events: p.events || [], places: p.places || [],
+        routes: olle ? (rc.paths || {}) : {}, extras: olle ? (rc.extras || []) : [], savedAt: p.savedAt, cached: true };
+    },
+    /** 이 기기에서 고친 뒤(서버 저장 성공 후) 저장본도 맞춘다 */
+    persist(events, places) {
+      if (!trip) return;
+      savePlan({ trip, trips: mode === 'owner' ? trips : null, events, places });
     },
 
     // ---- 여행 목록 (소유자) ----

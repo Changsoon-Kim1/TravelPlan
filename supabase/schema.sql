@@ -313,3 +313,29 @@ begin
 end $$;
 revoke all on function public.shared_course_meta(text) from public;
 grant execute on function public.shared_course_meta(text) to anon, authenticated;
+
+-- ============================================================
+-- 추가 마이그레이션 shared_route_sync: 이 기기 저장본(캐시)용 — 공유 링크에서 코스 경로를 바뀐 것만 받기
+-- ============================================================
+create or replace function public.shared_route_meta(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare t public.trips;
+begin
+  select * into t from private.trip_for_token(p_token);
+  if t.id is null then return null; end if;
+  if t.mode <> 'olle' then return '[]'::jsonb; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', r.course_id, 'u', r.updated_at, 'name', r.name, 'category', r.category))
+                   from public.course_routes r where r.owner_id = t.owner_id), '[]'::jsonb);
+end $$;
+create or replace function public.shared_routes_some(p_token text, p_ids text[]) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare t public.trips;
+begin
+  select * into t from private.trip_for_token(p_token);
+  if t.id is null then return null; end if;
+  if t.mode <> 'olle' then return '{}'::jsonb; end if;
+  return coalesce((select jsonb_object_agg(r.course_id, r.path)
+                   from public.course_routes r where r.owner_id = t.owner_id and r.course_id = any(p_ids)), '{}'::jsonb);
+end $$;
+revoke all on function public.shared_route_meta(text), public.shared_routes_some(text, text[]) from public;
+grant execute on function public.shared_route_meta(text), public.shared_routes_some(text, text[]) to anon, authenticated;
