@@ -34,6 +34,7 @@ window.App = (function () {
     S.colors = C.assignColors(window.OLLE_COURSES);
 
     $$('#tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+    setupBack();
 
     $('#filterBar').innerHTML = FILTERS.map((f) => '<button type="button" data-f="' + f.id + '">' + esc(f.label) + '</button>').join('');
     $('#filterBar').addEventListener('click', (e) => {
@@ -100,6 +101,32 @@ window.App = (function () {
     $('#gateRetry').hidden = !(opts && opts.retry);
   }
   function hideGate() { $('#gate').hidden = true; }
+
+
+  // ---------- 뒤로 가기: 열린 창·패널만 닫고 페이지는 벗어나지 않는다 ----------
+  function closeTopLayer() {
+    if ($('#modalRoot').firstChild) { TPUtil.closeModal(); return true; }
+    if (!$('#reportRoot').hidden) { TPReport.close(); return true; }
+    if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
+    if (!$('#placeResults').hidden) { $('#placeResults').hidden = true; return true; }
+    const lf = TPMap.leaflet && TPMap.leaflet();
+    if (lf && lf._popup && lf._popup.isOpen && lf._popup.isOpen() === true) { lf.closePopup(); return true; }
+    if (!$('#panel').hidden) { if (TPPanel.current()) TPPanel.close(); else $('#panel').hidden = true; return true; }
+    if (S.view === 'cal') { showView('map'); return true; }
+    return false;
+  }
+  let exitArmed = 0;
+  function setupBack() {
+    try { history.replaceState({ tp: 0 }, ''); history.pushState({ tp: 1 }, ''); } catch (e) { return; }
+    window.addEventListener('popstate', () => {
+      if (closeTopLayer()) { history.pushState({ tp: 1 }, ''); return; }
+      // 닫을 창이 없으면: 한 번 더 누르면 나간다
+      if (Date.now() - exitArmed < 2000) { history.back(); return; }
+      exitArmed = Date.now();
+      history.pushState({ tp: 1 }, '');
+      TPUtil.toast('한 번 더 누르면 앱을 나갑니다');
+    });
+  }
 
   // ---------- 화면 전환 ----------
   function showView(v) {
