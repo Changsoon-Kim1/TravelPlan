@@ -9,7 +9,9 @@
 
   const KIND = {
     olle: { icon: '🥾', label: '코스 걷기 (올레·한라산·오름)', color: '#16a34a' },
+    walk: { icon: '🥾', label: '걷기 (순례길 등)', color: '#15803d' },
     flight: { icon: '✈️', label: '항공', color: '#2563eb' },
+    train: { icon: '🚆', label: '기차·이동', color: '#0891b2' },
     stay: { icon: '🏨', label: '숙소', color: '#7c3aed' },
     meal: { icon: '🍽️', label: '식사', color: '#ea580c' },
     other: { icon: '📌', label: '기타', color: '#64748b' }

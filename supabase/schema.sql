@@ -27,7 +27,7 @@ create table public.trip_events (
   start_time time,
   end_time time,
   title text not null check (char_length(title) between 1 and 200),
-  kind text not null default 'other' check (kind in ('olle','flight','stay','meal','other')),
+  kind text not null default 'other' check (kind in ('olle','walk','train','flight','stay','meal','other')),
   course_id text check (course_id is null or char_length(course_id) <= 10),
   note text check (note is null or char_length(note) <= 2000),
   created_by text not null default 'owner' check (created_by in ('owner','guest')),
