@@ -3,12 +3,49 @@
 (function () {
   'use strict';
   const { $, $$, esc, links } = TPUtil;
-  let layer = null, guide = null;
+  let layer = null, guide = null, tips = [], syncTipsRef = function () {};
 
   const extLink = (url, label) => '<a class="lnk" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' ↗</a>';
   const sectionOf = (id) => guide.sections.find((s) => s.id === id);
   const hubOf = (id) => guide.hubs.find((h) => h.id === id);
   const fromStart = (h) => guide.total - h.toS;
+
+  // ---- 사진: 위키미디어 공용(Wikimedia Commons)의 자유 이용 사진을 검색해 보여 준다 (출처·저작자·라이선스 표시) ----
+  const photoMem = {};
+  const stripTags = (h) => String(h || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  async function photosFor(q) {
+    if (photoMem[q]) return photoMem[q];
+    const key = 'tp_ph:' + q;
+    try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 30 * 86400000) return (photoMem[q] = c.list); } catch (e) { /* noop */ }
+    const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12' +
+      '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') + '&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=900';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('photo ' + r.status);
+    const j = await r.json();
+    const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+    const list = pages.map((pg) => {
+      const ii = (pg.imageinfo || [])[0]; if (!ii || ii.mime !== 'image/jpeg' || !ii.thumburl) return null;
+      const m = ii.extmetadata || {};
+      if (ii.thumbwidth && ii.thumbheight && ii.thumbwidth < ii.thumbheight * 0.6) return null; // 너무 길쭉한 것 제외
+      return { src: ii.thumburl, page: ii.descriptionurl, author: stripTags(m.Artist && m.Artist.value).slice(0, 60) || '작성자 미상',
+        license: stripTags(m.LicenseShortName && m.LicenseShortName.value) || '라이선스 확인' };
+    }).filter(Boolean).slice(0, 5);
+    photoMem[q] = list;
+    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), list })); } catch (e) { /* noop */ }
+    return list;
+  }
+  async function fillPhotos(el, q) {
+    if (!el || !q) return;
+    try {
+      const list = await photosFor(q);
+      if (!el.isConnected) return;
+      if (!list.length) { el.innerHTML = '<p class="muted sm">사진을 찾지 못했어요.</p>'; return; }
+      el.innerHTML = '<div class="gd-photos">' + list.map((p) =>
+        '<figure><a href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="' + esc(p.src) + '" alt="' + esc(q) + ' 사진"></a>' +
+        '<figcaption>' + esc(p.author) + ' · ' + esc(p.license) + '</figcaption></figure>').join('') + '</div>' +
+        '<p class="muted sm">사진: Wikimedia Commons (사진을 누르면 원본·저작자 정보). 검색으로 고른 사진이라 다른 장소가 섞일 수 있어요.</p>';
+    } catch (e) { if (el.isConnected) el.innerHTML = '<p class="muted sm">사진을 불러오지 못했어요 (인터넷 연결 확인).</p>'; }
+  }
 
   function head(code, title, color) {
     return '<div class="panel-head" style="border-top-color:' + color + '">' +
@@ -50,6 +87,9 @@
       '<ol class="gd-secs">' + guide.sections.map((s) =>
         '<li data-sec="' + s.id + '"><span class="dot" style="background:' + s.color + '"></span><b>' + esc(s.name) + '</b> ' +
         '<small class="muted">' + esc(s.range) + ' · 약 ' + s.km + 'km · ' + esc(s.days) + '</small><div class="sm">' + esc(s.text) + '</div></li>').join('') + '</ol></section>';
+    h += '<section><h3>📍 주요 지점 ' + guide.hubs.length + '곳 <small class="muted">(누르면 사진·자세히 · 지도에도 표시)</small></h3><ol class="gd-hubs gd-allhubs">' +
+      guide.hubs.map((x, i) => '<li data-hub="' + x.id + '"><span class="gd-no" style="background:' + sectionOf(x.section).color + '">' + (i + 1) + '</span><b>' + esc(x.name) + '</b> ' +
+        '<small class="muted">' + (x.toS ? '산티아고까지 약 ' + x.toS + 'km' : '도착점') + '</small><div class="sm">' + esc(x.desc.split('. ')[0].replace(/\.$/, '')) + '.</div></li>').join('') + '</ol></section>';
     h += '<section><h3>🚶 7일 걷기 후보 <small class="muted">(같이 좁혀 갈 초안)</small></h3>' +
       o.seven.map((x) => '<div class="gd-opt"><b>' + esc(x[0]) + '</b><div class="sm">' + esc(x[1]) + '</div></div>').join('') + '</section>';
     h += '<section><h3>📜 완주 증명서 (콤포스텔라)</h3><ul class="gd-ul">' + o.compostela.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></section>';
@@ -75,7 +115,7 @@
   function hubHTML(x) {
     const s = sectionOf(x.section), i = guide.hubs.indexOf(x), prev = guide.hubs[i - 1], next = guide.hubs[i + 1];
     let h = head('<span class="dot" style="background:' + s.color + '"></span>📍 ' + esc(s.name) + ' · ' + esc(s.region), x.name, s.color) + '<div class="panel-body">';
-    h += '<p class="muted sm" style="margin-top:8px">' + esc(x.orig) + '</p>';
+    h += '<p class="muted sm" style="margin-top:8px">' + esc(x.orig) + '</p><div id="gdPhotos" class="gd-photo-slot"><p class="muted sm">📷 사진 불러오는 중…</p></div>';
     h += '<div class="stats"><div><small>산티아고까지</small><b>약 ' + x.toS + 'km</b></div><div><small>출발점(생장)부터</small><b>약 ' + fromStart(x) + 'km</b></div><div><small>해발</small><b>약 ' + x.alt + 'm</b></div></div>';
     h += '<section>' + bar(fromStart(x), fromStart(x)) + '<p>' + esc(x.desc) + '</p>' +
       (x.points && x.points.length ? '<ul class="gd-ul">' + x.points.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>' : '') + '</section>';
@@ -107,16 +147,19 @@
       L.polyline(pts, { color: s.color, weight: 4.5, opacity: 0.95, dashArray: '10 7' })
         .on('click', () => TPGuide.openSection(s.id)).bindTooltip(s.name + ' · ' + s.range, { sticky: true }).addTo(layer);
     });
-    guide.hubs.forEach((h) => {
+    tips = [];
+    guide.hubs.forEach((h, i) => {
       const big = h.kind === 'city' || h.kind === 'start' || h.kind === 'end', s = sectionOf(h.section);
-      const m = L.circleMarker([h.lat, h.lng], {
-        radius: big ? 8 : h.kind === 'mark' ? 6 : 5, color: h.kind === 'mark' ? s.color : '#fff', weight: 2.5,
-        fillColor: h.kind === 'mark' ? '#fff' : s.color, fillOpacity: 1
-      }).addTo(layer);
-      m.bindTooltip((h.kind === 'end' ? '⛪ ' : h.kind === 'start' ? '🚩 ' : h.kind === 'mark' ? '★ ' : '') + h.name +
-        (h.toS ? ' · ' + h.toS + 'km' : ''), { permanent: big || h.kind === 'mark', direction: 'top', offset: [0, -6], className: 'gd-tip' + (big ? ' big' : '') });
+      const icon = L.divIcon({ className: 'gd-pin-wrap', iconSize: null,
+        html: '<div class="gd-pin' + (big ? ' big' : '') + (h.kind === 'mark' ? ' mark' : '') + '" style="--c:' + s.color + '">' +
+          (h.kind === 'end' ? '⛪' : h.kind === 'start' ? '🚩' : h.kind === 'mark' ? '★' : (i + 1)) + '</div>' });
+      const m = L.marker([h.lat, h.lng], { icon, riseOnHover: true, zIndexOffset: big ? 600 : 500, title: h.name }).addTo(layer);
+      m.bindTooltip(h.name + (h.toS ? ' · ' + h.toS + 'km' : ''), { permanent: true, direction: 'top', offset: [0, -12], className: 'gd-tip' + (big ? ' big' : '') });
+      tips.push({ m, always: big || h.kind === 'mark' });
       m.on('click', () => TPGuide.openHub(h.id));
     });
+    const syncTips = () => { const z = map.getZoom(); tips.forEach((t) => { if (t.always || z >= 9) t.m.openTooltip(); else t.m.closeTooltip(); }); };
+    map.off('zoomend', syncTipsRef); syncTipsRef = syncTips; map.on('zoomend', syncTips); syncTips();
     if (fit) map.fitBounds(L.latLngBounds(guide.hubs.map((h) => [h.lat, h.lng])), { padding: [30, 30] });
   }
 
@@ -146,6 +189,7 @@
     openHub(id, fly) {
       const x = guide && hubOf(id); if (!x) return;
       show(hubHTML(x));
+      fillPhotos($('#gdPhotos'), x.photo || x.orig);
       const map = TPMap.leaflet();
       if (map && fly) map.setView([x.lat, x.lng], Math.max(map.getZoom(), 10));
     }
