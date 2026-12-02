@@ -339,13 +339,14 @@ window.App = (function () {
     el.textContent = VER + (kind === 'server' ? '' : kind === 'checking' ? ' · 저장본 표시 · 서버 확인 중…'
       : ' · ⚠ 서버 응답 없음 · ' + (t ? hhmm(t) + ' 저장본' : '저장본'));
   }
+  const gsig = (t) => (t.guide_route && t.guide_route.enc ? t.guide_route.enc.length + t.guide_route.enc.slice(-16) : '');
   const routeSig = (r) => Object.keys(r).sort().map((k) => k + ':' + r[k].length + ':' + (r[k][0] || []).join('/')).join(',');
   // 서버에서 받은 내용이 지금 화면과 다르면 반영 (바뀐 게 있으면 true)
   function applyIfChanged(data) {
     if (!data.trip || !S.trip || data.trip.id !== S.trip.id) { applyData(data, false); if (!data.trip) TPTrips.open({ create: true }); return true; }
-    const before = JSON.stringify([S.events, S.places, routeSig(S.routes), S.extras, S.trip.title, S.trip.start_date, S.trip.end_date, S.trip.share_enabled, S.trip.share_can_edit, S.trip.can_edit]);
+    const before = JSON.stringify([S.events, S.places, routeSig(S.routes), S.extras, S.trip.title, S.trip.start_date, S.trip.end_date, S.trip.share_enabled, S.trip.share_can_edit, S.trip.can_edit, gsig(S.trip)]);
     const sorted = data.events.slice().sort(C.compareEvents);
-    const after = JSON.stringify([sorted, data.places || [], routeSig(data.routes || {}), data.extras || [], data.trip.title, data.trip.start_date, data.trip.end_date, data.trip.share_enabled, data.trip.share_can_edit, data.trip.can_edit]);
+    const after = JSON.stringify([sorted, data.places || [], routeSig(data.routes || {}), data.extras || [], data.trip.title, data.trip.start_date, data.trip.end_date, data.trip.share_enabled, data.trip.share_can_edit, data.trip.can_edit, gsig(data.trip)]);
     if (before === after) { S.routes = data.routes || S.routes; return false; }
     applyData(data, true);
     return true;
