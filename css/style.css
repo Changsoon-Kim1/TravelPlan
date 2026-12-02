@@ -320,3 +320,24 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .trip-pick b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trip-pick small { color: var(--muted); }
 #tripForm h3 { margin: 4px 0 8px; font-size: 15px; }
+
+/* 순례길 안내 */
+.guide-bar button .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.gd-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.gd-facts div { background: #f8fafc; border-radius: 8px; padding: 7px 9px; }
+.gd-facts small { display: block; color: var(--muted); font-size: 11.5px; }
+.gd-facts b { font-size: 13.5px; font-weight: 600; }
+.gd-secs, .gd-hubs { list-style: none; padding: 0; margin: 8px 0 0; }
+.gd-secs li, .gd-hubs li { padding: 8px 6px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.gd-secs li:hover, .gd-hubs li:hover { background: #f8fafc; }
+.gd-secs .dot, .panel-head .code .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.gd-opt { background: #fffbeb; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.gd-ul { margin: 6px 0; padding-left: 18px; }
+.gd-ul li { margin: 4px 0; font-size: 14px; }
+.gd-bar { position: relative; height: 10px; border-radius: 5px; background: #e2e8f0; margin: 10px 0 2px; overflow: visible; }
+.gd-bar span { position: absolute; top: 0; height: 10px; opacity: .55; }
+.gd-bar i { position: absolute; top: -4px; height: 18px; border: 2px solid #0f172a; border-radius: 4px; background: rgba(255,255,255,.35); box-sizing: border-box; }
+.gd-bar-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.gd-nav { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.gd-tip { font-size: 11px; padding: 1px 5px; font-weight: 600; }
+.gd-tip.big { font-size: 12.5px; }

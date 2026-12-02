@@ -339,3 +339,9 @@ begin
 end $$;
 revoke all on function public.shared_route_meta(text), public.shared_routes_some(text, text[]) from public;
 grant execute on function public.shared_route_meta(text), public.shared_routes_some(text, text[]) to anon, authenticated;
+
+-- ============================================================
+-- 추가 마이그레이션 trip_guide: 여행에 안내(가이드) 연결 — 예: 산티아고 프랑스길(data/guides/camino_frances.js)
+-- shared_bundle 이 trip.guide 도 돌려주도록 함께 수정
+-- ============================================================
+alter table public.trips add column if not exists guide text check (guide is null or guide in ('camino_frances'));

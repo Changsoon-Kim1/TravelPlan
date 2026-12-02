@@ -187,6 +187,7 @@
       return true;
     },
     ready: () => ready,
+    leaflet: () => (ready ? map : null),
     // 코스 목록(올레 + 추가 코스)이 바뀌었을 때: 색·목록을 다시 맞추고, 없어진 코스는 지운다
     setCourses() {
       Object.keys(courseById).forEach((k) => delete courseById[k]);

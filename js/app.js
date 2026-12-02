@@ -250,6 +250,7 @@ window.App = (function () {
     if (!keepUI) {
       S.filter = 'all';
       TPMap.goTo(S.trip);
+      TPGuide.set(S.trip, true);
       const today = TPUtil.todayISO();
       S.selectedDay = (today >= S.trip.start_date && today <= S.trip.end_date) ? today : S.trip.start_date;
       S.calMonth = S.selectedDay.slice(0, 7);
@@ -287,7 +288,7 @@ window.App = (function () {
   function applyEmpty() {
     S.trip = null; S.events = []; S.routes = {}; S.places = []; S.filter = 'all';
     TPMap.setMode('olle'); TPPlaces.setRegion(null);
-    TPMap.setRoutes({}); TPMap.setScheduled(new Map()); TPMap.setEventPins([]); TPMap.setPlacePins([]); TPMap.goTo(null);
+    TPMap.setRoutes({}); TPMap.setScheduled(new Map()); TPMap.setEventPins([]); TPMap.setPlacePins([]); TPMap.goTo(null); TPGuide.set(null);
     TPPanel.close();
     updateChrome(); applyFilter();
     const r = $('#calRoot'); if (r) r.innerHTML = '<p class="muted" style="padding:16px">여행이 없어요. 위쪽 여행 이름을 눌러 새 여행을 만들어 주세요.</p>';
