@@ -345,3 +345,7 @@ grant execute on function public.shared_route_meta(text), public.shared_routes_s
 -- shared_bundle 이 trip.guide 도 돌려주도록 함께 수정
 -- ============================================================
 alter table public.trips add column if not exists guide text check (guide is null or guide in ('camino_frances'));
+
+-- 추가 마이그레이션 trip_guide_route: 안내 여행의 실제 경로(GPX, 압축 문자열)와 표시 지점 — 저장소에는 넣지 않고 DB에만 보관
+alter table public.trips add column if not exists guide_route jsonb, add column if not exists guide_points jsonb;
+-- (shared_bundle 이 trip.guide_route, trip.guide_points 도 돌려주도록 수정됨)

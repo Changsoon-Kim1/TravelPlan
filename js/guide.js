@@ -4,6 +4,30 @@
   'use strict';
   const { $, $$, esc, links } = TPUtil;
   let layer = null, guide = null, tips = [], syncTipsRef = function () {};
+  let route = null, routeKey = '', cum = [], hubIdx = {}, gpts = [], ptsLayer = null, ptsOn = false;
+  // 구글 폴리라인 방식(위도·경도·고도 3개 값)으로 압축된 실제 경로를 푼다
+  function decodeRoute(enc) {
+    const out = []; let i = 0, a = 0, b = 0, c = 0;
+    const next = () => { let r = 0, sh = 0, x; do { x = enc.charCodeAt(i++) - 63; r |= (x & 0x1f) << sh; sh += 5; } while (x >= 0x20); return (r & 1) ? ~(r >> 1) : (r >> 1); };
+    while (i < enc.length) { a += next(); b += next(); c += next(); out.push([a / 1e5, b / 1e5, c]); }
+    return out;
+  }
+  // 실제 경로 위에서 각 기점에 가장 가까운 점과 누적 거리
+  function indexRoute() {
+    cum = [0]; hubIdx = {};
+    for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + TPCore.haversineKm(route[i - 1], route[i]));
+    let last = 0;
+    guide.hubs.forEach((h) => {
+      let best = last, bd = Infinity;
+      for (let i = last; i < route.length; i++) { const d = TPCore.haversineKm([h.lat, h.lng], route[i]); if (d < bd) { bd = d; best = i; } }
+      hubIdx[h.id] = best; last = best;
+    });
+  }
+  const gpsKm = (a, b) => (route ? Math.abs(cum[hubIdx[b.id]] - cum[hubIdx[a.id]]) : null);
+  const secSlice = (s) => {
+    const hs = guide.hubs.filter((h) => h.section === s.id), next = guide.hubs[guide.hubs.indexOf(hs[hs.length - 1]) + 1];
+    return route.slice(hubIdx[hs[0].id], (next ? hubIdx[next.id] : route.length - 1) + 1);
+  };
 
   const extLink = (url, label) => '<a class="lnk" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' ↗</a>';
   const sectionOf = (id) => guide.sections.find((s) => s.id === id);
@@ -13,10 +37,33 @@
   // ---- 사진: 위키미디어 공용(Wikimedia Commons)의 자유 이용 사진을 검색해 보여 준다 (출처·저작자·라이선스 표시) ----
   const photoMem = {};
   const stripTags = (h) => String(h || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  // 위키백과(스페인어→영어) 문서 대표 사진: 공용 검색이 안 될 때 대신 쓴다
+  async function wikiPhotos(q) {
+    for (const lang of ['es', 'en']) {
+      const r = await fetch('https://' + lang + '.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=4&gsrsearch=' +
+        encodeURIComponent(q) + '&prop=pageimages&piprop=thumbnail|name&pithumbsize=900');
+      if (!r.ok) continue;
+      const j = await r.json();
+      const list = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0))
+        .filter((pg) => pg.thumbnail && /\.jpe?g$/i.test(pg.pageimage || '')).map((pg) => ({
+          src: pg.thumbnail.source, page: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(pg.pageimage),
+          author: '위키백과 「' + pg.title + '」 대표 사진', license: '저작자·라이선스는 사진을 눌러 확인' }));
+      if (list.length) return list;
+    }
+    return [];
+  }
   async function photosFor(q) {
-    if (photoMem[q]) return photoMem[q];
+    if (photoMem[q] && photoMem[q].length) return photoMem[q];
     const key = 'tp_ph:' + q;
-    try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 30 * 86400000) return (photoMem[q] = c.list); } catch (e) { /* noop */ }
+    try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && c.list && c.list.length && Date.now() - c.t < 30 * 86400000) return (photoMem[q] = c.list); } catch (e) { /* noop */ }
+    let list = [];
+    try { list = await commonsPhotos(q); } catch (e) { list = []; }
+    if (!list.length) list = await wikiPhotos(q.split(' ').slice(0, 3).join(' '));
+    photoMem[q] = list;
+    if (list.length) { try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), list })); } catch (e) { /* noop */ } }
+    return list;
+  }
+  async function commonsPhotos(q) {
     const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12' +
       '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') + '&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=900';
     const r = await fetch(url);
@@ -30,8 +77,6 @@
       return { src: ii.thumburl, page: ii.descriptionurl, author: stripTags(m.Artist && m.Artist.value).slice(0, 60) || '작성자 미상',
         license: stripTags(m.LicenseShortName && m.LicenseShortName.value) || '라이선스 확인' };
     }).filter(Boolean).slice(0, 5);
-    photoMem[q] = list;
-    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), list })); } catch (e) { /* noop */ }
     return list;
   }
   async function fillPhotos(el, q) {
@@ -44,7 +89,7 @@
         '<figure><a href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="' + esc(p.src) + '" alt="' + esc(q) + ' 사진"></a>' +
         '<figcaption>' + esc(p.author) + ' · ' + esc(p.license) + '</figcaption></figure>').join('') + '</div>' +
         '<p class="muted sm">사진: Wikimedia Commons (사진을 누르면 원본·저작자 정보). 검색으로 고른 사진이라 다른 장소가 섞일 수 있어요.</p>';
-    } catch (e) { if (el.isConnected) el.innerHTML = '<p class="muted sm">사진을 불러오지 못했어요 (인터넷 연결 확인).</p>'; }
+    } catch (e) { if (el.isConnected) el.innerHTML = '<p class="muted sm">사진을 불러오지 못했어요 (' + esc((e && (e.message || e.name)) || '오류') + ').</p>'; }
   }
 
   function head(code, title, color) {
@@ -83,6 +128,11 @@
     let h = head('📖 순례길 안내 · 개요', guide.title, guide.color) + '<div class="panel-body">';
     h += '<section><p>' + esc(o.lead) + '</p><div class="gd-facts">' +
       o.facts.map((f) => '<div><small>' + esc(f[0]) + '</small><b>' + esc(f[1]) + '</b></div>').join('') + '</div></section>';
+    if (route) {
+      const prof = TPCore.elevationProfile(route);
+      if (prof) h += '<section><h3>⛰ 전체 고도 (실제 경로 GPX · 약 ' + Math.round(cum[cum.length - 1]) + 'km)</h3>' + TPPanel.elevSVG(prof, guide.color) +
+        '<p class="muted sm">왼쪽 생장 → 오른쪽 산티아고. 첫날 피레네, 메세타 고원(800~900m), 철 십자가, 오 세브레이로가 높은 곳이에요.</p></section>';
+    }
     h += '<section><h3>🗺 7개 지역 구간 <small class="muted">(누르면 자세히)</small></h3>' + bar(0, 0).replace(/<i [^>]*><\/i>/, '') +
       '<ol class="gd-secs">' + guide.sections.map((s) =>
         '<li data-sec="' + s.id + '"><span class="dot" style="background:' + s.color + '"></span><b>' + esc(s.name) + '</b> ' +
@@ -106,6 +156,12 @@
     let h = head('<span class="dot" style="background:' + s.color + '"></span>📖 지역 구간 · ' + esc(s.region), s.name + ' (' + s.range + ')', s.color) + '<div class="panel-body">';
     h += '<div class="stats"><div><small>거리</small><b>약 ' + s.km + 'km</b></div><div><small>보통 걸리는 날</small><b>' + esc(s.days) + '</b></div><div><small>지방</small><b>' + esc(s.region) + '</b></div></div>';
     h += '<section>' + bar(fromStart(hs[0]), next ? fromStart(next) : guide.total) + '<p>' + esc(s.text) + '</p><p class="sm">🍽 ' + esc(s.food) + '</p></section>';
+    if (route) {
+      const sl = secSlice(s), prof = TPCore.elevationProfile(sl);
+      if (prof) h += '<section><h3>⛰ 고도 (실제 경로 GPX)</h3>' + TPPanel.elevSVG(prof, s.color) +
+        '<div class="elev-stats"><span>거리 <b>' + prof.total.toFixed(1) + 'km</b></span><span>↑ 오르막 <b>' + Math.round(prof.up) + 'm</b></span><span>↓ 내리막 <b>' + Math.round(prof.down) + 'm</b></span>' +
+        '<span>최고 <b>' + Math.round(prof.max) + 'm</b></span></div><p class="muted sm">GPS 기록 고도라 실제보다 수십 m 높게 나올 수 있어요.</p></section>';
+    }
     h += '<section><h3>📍 이 구간의 주요 기점</h3><ul class="gd-hubs">' + hs.map((x) =>
       '<li data-hub="' + x.id + '"><b>' + esc(x.name) + '</b> <small class="muted">산티아고까지 약 ' + x.toS + 'km · 해발 약 ' + x.alt + 'm</small><div class="sm">' + esc(x.desc) + '</div></li>').join('') + '</ul></section>';
     h += '<section><button type="button" class="btn" data-ov="1">📖 전체 개요로</button></section>';
@@ -120,8 +176,8 @@
     h += '<section>' + bar(fromStart(x), fromStart(x)) + '<p>' + esc(x.desc) + '</p>' +
       (x.points && x.points.length ? '<ul class="gd-ul">' + x.points.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>' : '') + '</section>';
     h += '<section><h3>↔ 앞뒤 기점</h3><div class="gd-nav">' +
-      (prev ? '<button type="button" class="btn" data-hub="' + prev.id + '">← ' + esc(prev.name) + ' <small>(약 ' + (prev.toS - x.toS) + 'km 전)</small></button>' : '<span></span>') +
-      (next ? '<button type="button" class="btn" data-hub="' + next.id + '">' + esc(next.name) + ' <small>(약 ' + (x.toS - next.toS) + 'km)</small> →</button>' : '<span></span>') + '</div>' +
+      (prev ? '<button type="button" class="btn" data-hub="' + prev.id + '">← ' + esc(prev.name) + ' <small>(약 ' + (prev.toS - x.toS) + 'km 전' + (route ? ' · GPX ' + gpsKm(prev, x).toFixed(1) + 'km' : '') + ')</small></button>' : '<span></span>') +
+      (next ? '<button type="button" class="btn" data-hub="' + next.id + '">' + esc(next.name) + ' <small>(약 ' + (x.toS - next.toS) + 'km' + (route ? ' · GPX ' + gpsKm(x, next).toFixed(1) + 'km' : '') + ')</small> →</button>' : '<span></span>') + '</div>' +
       '<p class="muted sm">기점 사이에도 작은 마을이 많아요. 하루 걷는 구간은 보통 20~25km예요.</p></section>';
     if (TPData.canEdit()) h += '<section><button type="button" class="btn primary" data-addev="' + x.id + '">📅 이 기점으로 일정 추가</button></section>';
     h += '<section><h3>🔗 찾아보기</h3><div class="link-grid">' +
@@ -134,6 +190,20 @@
     return h + '</div>';
   }
 
+  const PT = { bed: ['🛏', '숙소(알베르게)'], church: ['⛪', '성당·수도원'], water: ['💧', '샘·물'], transit: ['🚉', '역·터미널·공항'] };
+  function drawPts() {
+    const map = TPMap.leaflet();
+    if (ptsLayer) { ptsLayer.remove(); ptsLayer = null; }
+    if (!map || !ptsOn || !guide || !gpts.length) return;
+    ptsLayer = L.layerGroup().addTo(map);
+    gpts.forEach((p) => {
+      const t = PT[p[3]] || ['📌', '지점'];
+      L.marker([p[0], p[1]], { icon: L.divIcon({ className: 'gd-pt', html: t[0], iconSize: [20, 20] }), zIndexOffset: 300 })
+        .bindPopup('<b>' + esc(p[2]) + '</b><br><small>' + t[1] + ' · GPX 파일 표시 지점(오래된 자료라 지금은 없을 수 있음)</small>' +
+          '<br><a href="' + esc(links.googleMap(p[0] + ',' + p[1])) + '" target="_blank" rel="noopener noreferrer">구글 지도 ↗</a>').addTo(ptsLayer);
+    });
+  }
+
   function draw(fit) {
     const map = TPMap.leaflet();
     if (!map) return;
@@ -142,9 +212,9 @@
     layer = L.layerGroup().addTo(map);
     guide.sections.forEach((s) => {
       const hs = guide.hubs.filter((h) => h.section === s.id), next = guide.hubs[guide.hubs.indexOf(hs[hs.length - 1]) + 1];
-      const pts = hs.concat(next ? [next] : []).map((h) => [h.lat, h.lng]);
-      L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.85 }).addTo(layer);
-      L.polyline(pts, { color: s.color, weight: 4.5, opacity: 0.95, dashArray: '10 7' })
+      const pts = route ? secSlice(s).map((p) => [p[0], p[1]]) : hs.concat(next ? [next] : []).map((h) => [h.lat, h.lng]);
+      L.polyline(pts, { color: '#fff', weight: 7, opacity: 0.85 }).addTo(layer);
+      L.polyline(pts, route ? { color: s.color, weight: 4, opacity: 0.95 } : { color: s.color, weight: 4.5, opacity: 0.95, dashArray: '10 7' })
         .on('click', () => TPGuide.openSection(s.id)).bindTooltip(s.name + ' · ' + s.range, { sticky: true }).addTo(layer);
     });
     tips = [];
@@ -160,6 +230,7 @@
     });
     const syncTips = () => { const z = map.getZoom(); tips.forEach((t) => { if (t.always || z >= 9) t.m.openTooltip(); else t.m.closeTooltip(); }); };
     map.off('zoomend', syncTipsRef); syncTipsRef = syncTips; map.on('zoomend', syncTips); syncTips();
+    drawPts();
     if (fit) map.fitBounds(L.latLngBounds(guide.hubs.map((h) => [h.lat, h.lng])), { padding: [30, 30] });
   }
 
@@ -167,12 +238,18 @@
     // 여행이 바뀔 때 호출. fit=true 면 지도를 길 전체에 맞춘다
     set(trip, fit) {
       const g = trip && trip.guide && window.TP_GUIDES && window.TP_GUIDES[trip.guide] || null;
-      const changed = g !== guide;
-      guide = g;
+      const rk = g && trip.guide_route && trip.guide_route.enc ? trip.guide_route.enc.length + ':' + trip.guide_route.enc.slice(0, 40) : '';
+      const changed = g !== guide || rk !== routeKey;
+      guide = g; routeKey = rk;
+      if (changed) {
+        route = null; gpts = (g && Array.isArray(trip.guide_points)) ? trip.guide_points : [];
+        if (rk) { try { route = decodeRoute(trip.guide_route.enc); indexRoute(); } catch (e) { route = null; } }
+      }
       const bar = $('#guideBar');
       if (bar) {
         bar.hidden = !guide;
         bar.innerHTML = guide ? '<button type="button" data-ov="1">📖 ' + esc(guide.short) + ' 개요</button>' +
+          (gpts.length ? '<button type="button" data-pts="1" class="' + (ptsOn ? 'on' : '') + '">📌 GPX 지점 ' + gpts.length + '</button>' : '') +
           guide.sections.map((s) => '<button type="button" data-sec="' + s.id + '"><span class="dot" style="background:' + s.color + '"></span>' + esc(s.name) + '</button>').join('') : '';
       }
       if (changed || fit) draw(fit && !!guide);
@@ -199,6 +276,7 @@
     const bar = $('#guideBar');
     if (bar) bar.addEventListener('click', (e) => {
       const o = e.target.closest('[data-ov]'); if (o) { TPGuide.openOverview(); return; }
+      const pb = e.target.closest('[data-pts]'); if (pb) { ptsOn = !ptsOn; pb.classList.toggle('on', ptsOn); drawPts(); return; }
       const s = e.target.closest('[data-sec]'); if (s) TPGuide.openSection(s.dataset.sec);
     });
   });

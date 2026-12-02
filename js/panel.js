@@ -257,5 +257,6 @@
     /** GPX를 올려 경로가 바뀐 경우 안내 문구까지 다시 그린다 */
     rerender() { if (currentId) TPPanel.open(currentId); }
   };
+  TPPanel.elevSVG = elevSVG;
   window.TPPanel = TPPanel;
 })();

@@ -352,3 +352,6 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .gd-photos figure { flex: 0 0 86%; margin: 0; scroll-snap-align: start; }
 .gd-photos img { width: 100%; height: 210px; object-fit: cover; border-radius: 10px; background: #e2e8f0; display: block; }
 .gd-photos figcaption { font-size: 10.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.gd-pt { background: none; border: 0; font-size: 15px; line-height: 20px; text-align: center; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+#guideBar button.on { background: var(--brand); color: #fff; }
