@@ -371,3 +371,6 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .lnkbtn { border: 0; background: none; color: var(--brand); font-size: 12.5px; padding: 0 2px; text-decoration: underline; cursor: pointer; }
 .st-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 8px 10px; background: #1e293b; color: #fff; border-radius: 10px; font-size: 13.5px; box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: auto; }
 .gd-pin.st-drag { outline: 3px solid rgba(255,255,255,.7); cursor: grab; }
+/* 지도 선·표시를 누를 때 생기는 포커스 상자(크롬) 숨김 */
+.leaflet-container .leaflet-interactive:focus, .leaflet-container svg:focus, .leaflet-marker-icon:focus { outline: none; }
+.leaflet-container .leaflet-interactive { -webkit-tap-highlight-color: transparent; }

@@ -108,7 +108,11 @@
     S.events = S.events.filter((x) => x.id !== id);
   }
   function endFields(i) { const p = R.pts[i]; return { lat: Math.round(p[0] * 1e6) / 1e6, lng: Math.round(p[1] * 1e6) / 1e6, place: nameAt(i) }; }
-  function newStage(day, i) { return Object.assign({ kind: 'walk', course_id: 'stage', day, end_day: null, start_time: null, end_time: null, note: '', title: '' }, endFields(i)); }
+  // 제목은 비울 수 없다(DB 제약: 1~200자). 만들 때부터 "출발 → 도착"으로 넣는다
+  function newStage(day, i, from) {
+    const f = endFields(i);
+    return Object.assign({ kind: 'walk', course_id: 'stage', day, end_day: null, start_time: null, end_time: null, note: '', title: ((from || R.startName) + ' → ' + f.place).slice(0, 200) }, f);
+  }
   // 제목을 "출발 → 도착"으로 맞춘다 (바뀐 것만 저장)
   async function retitle() {
     const list = computed(), jobs = [];
@@ -140,7 +144,8 @@
     const avg = list.length ? (R.cum[from] / list.length) : 20;
     const i = Math.max(from + 1, idxAtKm(R.cum[from] + Math.max(8, Math.min(30, avg))));
     const day = last ? C.addDays(last.ev.day, 1) : S.trip.start_date;
-    commit(fmtDay(day) + ' 하루를 추가했어요', async () => { const s = await saveEv(newStage(day, i)); sel = s.id; });
+    const fromName = last ? (last.ev.place || nameAt(last.b)) : R.startName;
+    commit(fmtDay(day) + ' 하루를 추가했어요', async () => { const s = await saveEv(newStage(day, i, fromName)); sel = s.id; });
   }
   function insertAfter(id) {
     const list = computed(), k = list.findIndex((s) => s.ev.id === id); if (k < 0) return;
@@ -149,7 +154,7 @@
     const i = idxAtKm((R.cum[cur.b] + R.cum[next.b]) / 2);
     if (i <= cur.b || i >= next.b) { toast('사이가 너무 짧아 하루를 넣을 수 없어요', 'err'); return; }
     const day = C.addDays(cur.ev.day, 1);
-    commit('하루를 넣고 뒤 날짜를 하루씩 미뤘어요', async () => { await runAll(shiftDates(list.slice(k + 1).reverse(), 1)); const s = await saveEv(newStage(day, i)); sel = s.id; });
+    commit('하루를 넣고 뒤 날짜를 하루씩 미뤘어요', async () => { await runAll(shiftDates(list.slice(k + 1).reverse(), 1)); const s = await saveEv(newStage(day, i, cur.ev.place || nameAt(cur.b))); sel = s.id; });
   }
   function restAfter(id) {
     const list = computed(), k = list.findIndex((s) => s.ev.id === id); if (k < 0) return;
@@ -169,7 +174,7 @@
     sel = null;
     commit(label, async () => {
       await runAll(old.map((ev) => () => delEv(ev.id)));
-      await runAll(ends.map((i, k) => () => saveEv(newStage(C.addDays(S.trip.start_date, k), i))));
+      await runAll(ends.map((i, k) => () => saveEv(newStage(C.addDays(S.trip.start_date, k), i, k ? nameAt(ends[k - 1]) : R.startName))));
     });
   }
   function importCamps() {
