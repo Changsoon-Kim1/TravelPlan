@@ -11,7 +11,7 @@
   // z: 이 축척부터 표시, lz: 이 축척부터 이름도 표시
   // z: 이 레벨부터 표시, lz: 이 레벨부터 이름도 표시, near: 이 레벨 아래에서는 경로 1km 안만 (prio 작을수록 먼저 자리 차지)
   const TYPES = {
-    pass: { icon: '⛰', label: '고개', z: 9, lz: 10, prio: 0 },
+    pass: { icon: '⛰', label: '고개', z: 0, lz: 0, prio: 0 },
     camp: { icon: '⛺', label: '야영지', z: 11, lz: 12, prio: 1 },
     hut: { icon: '🛖', label: '대피소·산장', z: 12, lz: 12, prio: 2 },
     ranger: { icon: '🏠', label: '레인저 스테이션', z: 12, lz: 12, prio: 3 },
@@ -158,9 +158,10 @@
       if (pt && isFinite(pt.x) && isFinite(pt.y)) {
         const labelW = showName ? Math.min(160, 7 * ((p[3] || ty.label).length + (p[4] != null ? 6 : 0))) : 0;
         const iconCells = cellsOf(pt.x, pt.y, ty.icon ? 10 : labelW);
-        if (!free(iconCells)) return;               // 아이콘 자리도 없으면 생략
+        const always = p[2] === 'pass';             // 고개는 항상 아이콘+이름 (겹침 무시)
+        if (!always && !free(iconCells)) return;    // 아이콘 자리도 없으면 생략
         const nameCells = showName ? cellsOf(pt.x, pt.y, (ty.icon ? 12 : 0) + labelW) : [];
-        if (showName && !free(nameCells)) { if (!ty.icon) return; showName = false; }
+        if (showName && !always && !free(nameCells)) { if (!ty.icon) return; showName = false; }
         (showName ? nameCells : iconCells).forEach((c) => taken.add(c));
       }
       n++;
