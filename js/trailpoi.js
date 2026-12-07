@@ -25,6 +25,7 @@
   // 도착지 이름을 붙일 때 우선순위 (작을수록 먼저)
   const NAME_RANK = { camp: 0, lake: 1, meadow: 2, pass: 3, hut: 4, ranger: 5, place: 6, trailhead: 7, fall: 8, peak: 9 };
 
+  let lastError = '';
   let R = null, list = [], state = 'off', key = '', layer = null, campsOn = true, namesOn = true, bound = null, onState = function () {};
 
   function classify(t) {
@@ -41,27 +42,30 @@
     if (t.place) return 'place';
     return null;
   }
-  // 경로를 1.5km 간격 정도로 줄여 "경로 주변" 검색선으로 쓴다
-  function corridor() {
-    const out = [R.pts[0]]; let last = 0;
-    for (let i = 1; i < R.pts.length; i++) if (R.cum[i] - R.cum[last] >= 1.5 || i === R.pts.length - 1) { out.push(R.pts[i]); last = i; }
-    return out.map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
+  // 경로를 약 25km씩 나눠 구간마다 사각형(경로 + 3km 여유)으로 찾는다.
+  // (경로선 주변 검색 around 는 긴 경로에서 서버 시간 초과가 나서 바꿈) 결과는 parse 에서 경로 거리로 다시 거른다
+  function boxes() {
+    const out = []; let s0 = 0;
+    for (let i = 1; i < R.pts.length; i++) {
+      if (R.cum[i] - R.cum[s0] >= 25 || i === R.pts.length - 1) {
+        let s = 90, w = 180, n = -90, e = -180;
+        for (let k = s0; k <= i; k++) { const p = R.pts[k]; s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); }
+        const dLat = RADIUS_M / 111000, dLng = RADIUS_M / (111000 * Math.cos((s + n) / 2 * Math.PI / 180));
+        out.push([s - dLat, w - dLng, n + dLat, e + dLng].map((v) => v.toFixed(4)).join(','));
+        s0 = i;
+      }
+    }
+    return out;
   }
+  const FILTERS = [
+    'nwr["tourism"~"^(camp_site|wilderness_hut|alpine_hut)$"]', 'nwr["amenity"~"^(shelter|ranger_station|drinking_water)$"]',
+    'node["natural"~"^(peak|saddle)$"]["name"]', 'node["natural"="spring"]', 'node["mountain_pass"="yes"]',
+    'nwr["natural"="water"]["name"]', 'nwr["landuse"="meadow"]["name"]', 'nwr["natural"="grassland"]["name"]',
+    'node["place"]["name"]', 'node["highway"="trailhead"]', 'node["waterway"="waterfall"]'
+  ];
   function query() {
-    const a = '(around:' + RADIUS_M + ',' + corridor() + ')';
-    return '[out:json][timeout:150];(' +
-      'nwr["tourism"~"^(camp_site|wilderness_hut|alpine_hut)$"]' + a + ';' +
-      'nwr["amenity"~"^(shelter|ranger_station|drinking_water)$"]' + a + ';' +
-      'node["natural"~"^(peak|saddle)$"]["name"]' + a + ';' +
-      'node["natural"="spring"]' + a + ';' +
-      'node["mountain_pass"="yes"]' + a + ';' +
-      'nwr["natural"="water"]["name"]' + a + ';' +
-      'nwr["landuse"="meadow"]["name"]' + a + ';' +
-      'nwr["natural"="grassland"]["name"]' + a + ';' +
-      'node["place"]["name"]' + a + ';' +
-      'node["highway"="trailhead"]' + a + ';' +
-      'node["waterway"="waterfall"]' + a + ';' +
-      ');out center tags qt;';
+    const bb = boxes();
+    return '[out:json][timeout:120];(' + bb.map((b) => FILTERS.map((f) => f + '(' + b + ');').join('')).join('') + ');out center tags qt;';
   }
   function nearest(lat, lng) {
     let best = 0, bd = Infinity; const k = Math.cos(lat * Math.PI / 180);
@@ -94,9 +98,11 @@
         const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 170000);
         const r = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
         clearTimeout(timer);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return await r.json();
-      } catch (e) { lastErr = e; }
+        if (!r.ok) throw new Error(url.split('/')[2] + ' HTTP ' + r.status);
+        const j = await r.json();
+        if (j.remark && /error|timed out/i.test(j.remark) && !(j.elements || []).length) throw new Error(url.split('/')[2] + ': ' + j.remark.slice(0, 80));
+        return j;
+      } catch (e) { lastErr = e; if (window.console) console.warn('지명 불러오기 실패', url, e && e.message); }
     }
     throw lastErr || new Error('불러오지 못함');
   }
@@ -116,8 +122,9 @@
       toast('경로 주변 지명 ' + list.length + '곳을 불러왔어요 (야영지 ' + list.filter((p) => p[2] === 'camp').length + ')');
     } catch (e) {
       if (myKey !== key) return;
+      lastError = (e && (e.name === 'AbortError' ? '시간 초과' : e.message)) || '알 수 없는 오류';
       setState('error');
-      toast('주변 지명을 불러오지 못했어요 (OpenStreetMap 서버 응답 없음). 위쪽 🏷 버튼을 눌러 다시 시도해 주세요.', 'err');
+      toast('주변 지명을 불러오지 못했어요 (' + lastError + '). 위쪽 🏷 버튼을 눌러 다시 시도해 주세요.', 'err');
     }
   }
 
@@ -231,7 +238,7 @@
       R = r; key = routeKey; list = []; draw(); load(false);
     },
     redraw: draw,
-    status: () => ({ state, count: list.length, camps: list.filter((p) => p[2] === 'camp').length, campsOn, namesOn }),
+    status: () => ({ state, error: lastError, count: list.length, camps: list.filter((p) => p[2] === 'camp').length, campsOn, namesOn }),
     toggleCamps(v) { campsOn = v; draw(); },
     toggleNames() { if (state === 'error' || state === 'off') { load(true); return; } namesOn = !namesOn; draw(); onState(); },
     reload: () => load(true),

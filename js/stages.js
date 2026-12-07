@@ -151,7 +151,7 @@
   async function commit(label, fn) {
     if (busy) return; if (!canEdit()) { toast('보기 전용 링크라 바꿀 수 없어요', 'err'); return; }
     busy = true;
-    try { await fn(); await retitle(); App.afterEventsChanged(); if (label) toast(label); }
+    try { await fn(); if (R) await retitle(); App.afterEventsChanged(); if (label) toast(label); }
     catch (err) { toast(err.message || '저장하지 못했어요', 'err'); App.afterEventsChanged(); }
     finally { busy = false; }
   }
@@ -510,10 +510,10 @@
     bar.dataset.st = '1'; bar.hidden = false;
     const ps = window.TPTrailPoi ? TPTrailPoi.status() : { state: 'off', count: 0, camps: 0, namesOn: false };
     const campN = R.camps.length + ps.camps;
-    const nameTxt = ps.state === 'loading' ? '🏷 지명 불러오는 중…' : ps.state === 'error' ? '🏷 지명 다시 받기' : '🏷 지명' + (ps.count ? ' ' + ps.count : '');
-    bar.innerHTML = '<button type="button" data-stb="list">📅 일자별 계획' + (n ? ' · ' + n + '일' : '') + '</button>' +
-      '<button type="button" data-stb="camps" class="' + (campsOn ? 'on' : '') + '">⛺ 야영지' + (campN ? ' ' + campN : '') + '</button>' +
-      '<button type="button" data-stb="names" class="' + (ps.namesOn && ps.state === 'ready' ? 'on' : '') + '">' + nameTxt + '</button>';
+    const nameTxt = ps.state === 'loading' ? '🏷 지명 받는 중…' : ps.state === 'error' ? '🏷 지명 재시도' : '🏷 지명' + (ps.count ? ' ' + ps.count : '');
+    bar.innerHTML = '<button type="button" data-stb="list">📅 계획' + (n ? ' ' + n + '일' : '') + '</button>' +
+      '<button type="button" data-stb="names" class="' + (ps.namesOn && ps.state === 'ready' ? 'on' : '') + '"' + (ps.state === 'error' ? ' title="' + esc(ps.error || '') + '"' : '') + '>' + nameTxt + '</button>' +
+      '<button type="button" data-stb="camps" class="' + (campsOn ? 'on' : '') + '">⛺ 야영지' + (campN ? ' ' + campN : '') + '</button>';
   }
 
   window.TPStages = {
@@ -538,6 +538,14 @@
       return list.filter((s, k) => { const [lo, hi] = rangeOf(list, k); return i >= lo && i <= hi && i !== s.b; }).map((s) => ({ id: s.ev.id, n: s.n, i }));
     },
     setEndAt(id, i) { setEnd(id, i); openDay(id); },
+    // fromDay(포함) 이후의 계획 날짜를 delta일 옮긴다. 여행 시작일을 바꾸거나, 일정 창에서 계획 하루의 날짜를 바꿨을 때
+    async shiftFrom(fromDay, delta, exceptId) {
+      if (!delta) return;
+      const list = S.events.filter((e) => e.course_id === 'stage' && e.id !== exceptId && e.day >= fromDay).sort((x, y) => (x.day < y.day ? -1 : 1));
+      if (!list.length) return;
+      if (delta > 0) list.reverse();
+      await commit('뒤 계획 ' + list.length + '일도 ' + Math.abs(delta) + '일 ' + (delta > 0 ? '뒤로' : '앞으로') + ' 옮겼어요', () => runAll(list.map((e) => () => saveEv(Object.assign({}, e, { day: C.addDays(e.day, delta) })))));
+    },
     pickAt,
     openList
   };

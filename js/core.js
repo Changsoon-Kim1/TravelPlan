@@ -54,6 +54,7 @@
     const dt = new Date(Date.UTC(y, m - 1, d + n));
     return toISO(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
   }
+  function daysBetween(a, b) { const x = parseISO(a), y = parseISO(b); return Math.round((Date.UTC(y.y, y.m - 1, y.d) - Date.UTC(x.y, x.m - 1, x.d)) / 864e5); }
   function weekday(iso) { // 0=일
     const { y, m, d } = parseISO(iso);
     return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -372,7 +373,7 @@
   const api = {
     searchTerms, elevationProfile, mercX, mercY, findStays, parseGpxTrack, nameTime, locateOnTrack, trackStats,
     PALETTE, mainNum, areAdjacent, assignColors,
-    pad2, toMin, fromMin, normTime, parseISO, toISO, addDays, weekday, dateRange, daysInMonth, defaultEnd,
+    pad2, toMin, fromMin, normTime, parseISO, toISO, addDays, daysBetween, weekday, dateRange, daysInMonth, defaultEnd,
     eventCoversDay, compareEvents, findOverlaps,
     haversineKm, pathLengthKm, parseGpx, simplifyPath, compactPath, guessCourseId, approxPath
   };

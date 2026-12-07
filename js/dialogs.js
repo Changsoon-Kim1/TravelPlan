@@ -139,6 +139,10 @@
         const saved = await TPData.saveEvent(ev);
         const i = S.events.findIndex((x) => x.id === saved.id);
         if (i >= 0) S.events[i] = saved; else S.events.push(saved);
+        // 일자별 계획의 하루 날짜를 바꾸면 그 뒤 계획 날짜도 같이 옮긴다
+        if (editing && editing.course_id === 'stage' && saved.day !== editing.day && window.TPStages) {
+          await TPStages.shiftFrom(C.addDays(editing.day, 1), C.daysBetween(editing.day, saved.day), saved.id);
+        }
         S.selectedDay = saved.day;
         closeModal();
         App.afterEventsChanged();
