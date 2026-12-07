@@ -50,7 +50,7 @@
         await TPData.updateTrip({ guide_route: gr, guide_points: parsed.wpts.length ? parsed.wpts.slice(0, 500) : null });
         closeModal();
         await App.switchTrip(S.trip.id);
-        toast('경로를 저장했어요 (' + r.count.toLocaleString('ko-KR') + '점으로 줄임). 📅 계획에서 날짜별로 나눠 보세요');
+        toast('경로를 저장했어요 (' + r.count.toLocaleString('ko-KR') + '점' + (r.count < pts.length ? ', 원본 ' + pts.length.toLocaleString('ko-KR') + '점에서 줄임' : ', 원본 그대로') + '). 📅 계획에서 날짜별로 나눠 보세요');
       } catch (ex) { btn.disabled = false; btn.textContent = '저장'; err(ex.message || '저장하지 못했어요'); }
     });
     if (has) $('#rgDel', m).addEventListener('click', async () => {

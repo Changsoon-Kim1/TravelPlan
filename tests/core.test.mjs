@@ -161,7 +161,7 @@ test('장거리 경로 GPX: 트랙 이어 붙이기·웨이포인트·출발/도
   assert.equal(r.startName, '북문'); assert.equal(r.endName, '남문');
   assert.deepEqual(r.wpts.map((w) => [w[2], w[3]]), [['계곡 야영장', 'camp'], ['전망대', 'wpt']]);
   const e = C.encodeRoute(r.pts), d = C.decodeRoute(e.enc);
-  assert.ok(e.hasEle && d.length === e.count && d.length < 101 && d.length > 5);
+  assert.ok(e.hasEle && d.length === e.count && d.length === 101);
   assert.deepEqual(d[0], [37.5, 127, 100]); assert.deepEqual(d[d.length - 1], [37.6, 127 + Math.round(Math.sin(20) * 300) / 1e5, 300]);
   assert.ok(Math.abs(C.pathLengthKm(d) - C.pathLengthKm(r.pts)) < 0.2);
   assert.deepEqual(C.guessEnds(['그냥 이름']), { startName: '', endName: '' });

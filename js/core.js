@@ -231,8 +231,10 @@
   }
   // 경로 → 구글 폴리라인 방식(위도·경도·고도) 문자열. 점이 많으면 허용 오차를 키워 maxPts 이하로
   function encodeRoute(points, maxPts) {
-    let tol = 10, sp = simplifyPath(points, tol);
-    while (sp.length > (maxPts || 8000) && tol < 200) { tol *= 1.5; sp = simplifyPath(points, tol); }
+    // 원본 점을 그대로 보존 (정확한 경로). 6만 점을 넘을 때만 아주 작은 오차(1m~)부터 줄임
+    const lim = maxPts || 60000;
+    let tol = 0, sp = points;
+    if (points.length > lim) { tol = 1; sp = simplifyPath(points, tol); while (sp.length > lim && tol < 200) { tol *= 1.5; sp = simplifyPath(points, tol); } }
     const enc = (v) => { v = v < 0 ? ~(v << 1) : v << 1; let o = ''; while (v >= 0x20) { o += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return o + String.fromCharCode(v + 63); };
     let out = '', pa = 0, pb = 0, pc = 0, lastE = 0;
     sp.forEach((p) => {
