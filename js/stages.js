@@ -71,6 +71,30 @@
     const o = window.TPTrailPoi && TPTrailPoi.nameNear(R.pts[i], 0.8);
     return o || kmTxt(R.cum[i]) + ' km 지점';
   }
+  // 알려진 야영지(TrailSplits 야영지 + OpenStreetMap 야영지·대피소) 목록과 경로 위 위치
+  let kcMemo = null, kcKey = '';
+  function knownCamps() {
+    const kk = R.tripId + ':' + R.pts.length + ':' + (window.TPTrailPoi ? TPTrailPoi.status().count : 0);
+    if (kcMemo && kcKey === kk) return kcMemo;
+    kcKey = kk; kcMemo = knownCampsRaw(); return kcMemo;
+  }
+  function knownCampsRaw() {
+    const all = R.camps.map((c) => [c[0], c[1], c[2]]).concat(window.TPTrailPoi ? TPTrailPoi.camps() : []);
+    const out = [];
+    all.forEach((c) => { const i = nearestIdx(c[0], c[1], 0, R.pts.length - 1); if (C.haversineKm([c[0], c[1]], R.pts[i]) <= 1) out.push({ i, name: c[2], lat: c[0], lng: c[1] }); });
+    return out.sort((a, b) => a.i - b.i);
+  }
+  function campAt(i, km) { const p = R.pts[i]; return knownCamps().find((c) => C.haversineKm([c.lat, c.lng], p) <= (km || 0.3)) || null; }
+  const rulesAt = (i) => (window.TPCampRules ? TPCampRules.check(R, i) : []);
+  // 도착지 야영 상태: 'no' 금지 구역 / 'warn' 주의 또는 등록 안 된 곳 / 'ok' 알려진 야영지
+  function campState(i) {
+    if (i >= R.pts.length - 1) return { lv: 'end', rules: [] };
+    const rs = rulesAt(i), c = campAt(i);
+    if (rs.some((r) => r.lv === 'no')) return { lv: 'no', rules: rs, camp: c };
+    if (!c || rs.some((r) => r.lv === 'warn')) return { lv: 'warn', rules: rs, camp: c };
+    return { lv: 'ok', rules: rs, camp: c };
+  }
+  const CAMP_ICON = { no: '⛔', warn: '⚠', ok: '⛺', end: '🏁' };
   const startNameOf = (list, k) => (k > 0 ? list[k - 1].ev.place || nameAt(list[k - 1].b) : R.startName);
 
   // ---------- 해 뜨고 지는 시각 (NOAA 근사식) ----------
@@ -191,15 +215,23 @@
   function autoSplit(days, basis, snap) {
     const last = R.pts.length - 1, ends = [];
     const val = basis === 'km' ? (i) => R.cum[i] : effort, T = val(last);
+    const ok = (i) => !window.TPCampRules || TPCampRules.allowed(R, i);
+    const camps = snap === 'only' ? knownCamps().filter((c) => c.i > 0 && c.i < last && ok(c.i)) : [];
     let prev = 0;
     for (let k = 1; k < days; k++) {
       let i = prev + 1; while (i < last && val(i) < T * k / days) i++;
-      if (snap && R.camps.length) {
+      const maxI = last - (days - k);
+      if (snap === 'only') {
+        let best = null, bd = Infinity; // 금지 구역이 아닌 알려진 야영지 중 목표에 가장 가까운 곳
+        camps.forEach((c) => { if (c.i <= prev || c.i > maxI) return; const d = Math.abs(val(c.i) - val(i)); if (d < bd) { bd = d; best = c.i; } });
+        if (best != null) i = best;
+      } else if (snap && R.camps.length) {
         let best = null, bd = 2.5; // 경로상 2.5km 안의 야영지에 맞춘다
         R.camps.forEach((c) => { const j = nearestIdx(c[0], c[1], prev + 1, last - 1); const d = Math.abs(R.cum[j] - R.cum[i]); if (d < bd && C.haversineKm([c[0], c[1]], R.pts[j]) < 1) { bd = d; best = j; } });
         if (best != null) i = best;
       }
-      i = Math.min(Math.max(i, prev + 1), last - (days - k));
+      i = Math.min(Math.max(i, prev + 1), maxI);
+      if (!ok(i)) { let j = i; while (j < maxI && !ok(j)) j++; if (ok(j)) i = j; } // 금지 구역이면 앞으로 밀기
       ends.push(i); prev = i;
     }
     ends.push(last);
@@ -210,13 +242,14 @@
     const m = openModal('<h2>⚡ 자동으로 나누기</h2><p class="muted">출발 날짜는 여행 시작일(' + fmtDay(S.trip.start_date) + ')부터 하루씩이에요. 지금 계획은 지워져요.</p>' +
       '<label class="st-f">며칠로 나눌까요? <input type="number" id="stDays" min="1" max="60" value="' + n + '"></label>' +
       '<label class="st-f">기준 <select id="stBasis"><option value="time">걷는 시간 (오르막 반영)</option><option value="km">거리만</option></select></label>' +
-      (R.camps.length ? '<label class="st-chk"><input type="checkbox" id="stSnap" checked> 가까운 야영지(⛺)에 맞추기</label>' : '') +
+      '<label class="st-f">야영지 맞추기 <select id="stSnap"><option value="only">알려진 야영지에만 (금지 구역 제외)</option><option value="near">2.5km 안에 야영지가 있으면</option><option value="">맞추지 않음 (금지 구역만 피함)</option></select></label>' +
+      '<p class="muted sm">알려진 야영지 = TrailSplits 야영지 + OpenStreetMap 야영지·대피소. 야영지 간격 때문에 하루 거리가 고르지 않을 수 있어요.</p>' +
       '<div class="modal-actions"><button class="btn" id="stCancel">취소</button><button class="btn primary" id="stGo">나누기</button></div>');
     $('#stCancel', m).addEventListener('click', closeModal);
     $('#stGo', m).addEventListener('click', () => {
       const d = Math.round(Number($('#stDays', m).value));
       if (!(d >= 1 && d <= 60) || d > R.pts.length - 1) { toast('1~60 사이 숫자를 넣어 주세요', 'err'); return; }
-      const basis = $('#stBasis', m).value, snap = !!($('#stSnap', m) && $('#stSnap', m).checked);
+      const basis = $('#stBasis', m).value, snap = $('#stSnap', m).value;
       closeModal(); autoSplit(d, basis, snap);
     });
   }
@@ -298,7 +331,7 @@
       R.camps.forEach((c) => {
         L.marker([c[0], c[1]], { icon: L.divIcon({ className: 'gd-pt', html: '⛺', iconSize: [20, 20] }), zIndexOffset: 300, title: c[2] })
           .bindTooltip('⛺ ' + esc(c[2]) + ' (TrailSplits 20일 계획 야영지)', { direction: 'top' })
-          .on('click', () => { if (pickFor) pickAt(c[0], c[1]); })
+          .on('click', () => { if (pickFor) pickAt(c[0], c[1]); else if (window.TPTrailPoi) TPTrailPoi.openDetail({ lat: c[0], lng: c[1], type: 'camp', name: c[2], src: 'trailsplits' }); })
           .addTo(campLayer);
       });
     }
@@ -358,6 +391,7 @@
     else if (a === 'ins') insertAfter(id);
     else if (a === 'rest') restAfter(id);
     else if (a === 'del') removeDay(id);
+    else if (a === 'campinfo') { const sx = computed().find((x) => x.ev.id === id), c = sx && campAt(sx.b); if (c && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: c.lat, lng: c.lng, type: 'camp', name: c.name, src: R.camps.some((k) => k[2] === c.name) ? 'trailsplits' : 'osm' }); }
     else if (a === 'memo') { const ev = S.events.find((x) => x.id === id); if (ev) TPDialogs.openEventModal({ event: ev }); }
     else if (a === 'km') {
       const inp = $('#stKm'); const v = Number(inp && inp.value);
@@ -386,16 +420,29 @@
       C.dateRange(list[0].ev.day, list[list.length - 1].ev.day).forEach((d) => {
         const s = byDay[d];
         if (!s) { h += '<li class="st-rest"><b>' + fmtDay(d) + '</b> 😴 쉬는 날</li>'; return; }
-        const st = segStats(s.a, s.b), k = s.n - 1;
+        const st = segStats(s.a, s.b), k = s.n - 1, cs = campState(s.b);
         h += '<li data-st="day" data-id="' + esc(s.ev.id) + '"' + (s.ev.id === sel ? ' class="on"' : '') + '><span class="gd-no" style="background:' + s.color + '">' + s.n + '</span>' +
-          '<div><b>' + fmtDay(d) + '</b> ' + esc(startNameOf(list, k)) + ' → ' + esc(s.ev.place || nameAt(s.b)) +
+          '<div><b>' + fmtDay(d) + '</b> ' + esc(startNameOf(list, k)) + ' → <span class="st-cs ' + cs.lv + '" title="야영">' + CAMP_ICON[cs.lv] + '</span>' + esc(s.ev.place || nameAt(s.b)) +
           '<div class="muted sm">' + kmTxt(st.km) + ' km' + (R.hasEle ? ' · ↑' + mTxt(st.up) + ' ↓' + mTxt(st.down) + ' m' : '') + ' · ' + hTxt(st.h) + '</div></div></li>';
       });
       h += '</ol>';
       if (remain > 0.05) h += '<p class="muted sm">남은 구간: ' + esc(list[list.length - 1].ev.place || '') + ' → ' + esc(R.endName) + ' ' + kmTxt(remain) + ' km</p>';
       if (list[list.length - 1].ev.day > t.end_date) h += '<p class="warn-box">⚠ 마지막 계획일(' + fmtDay(list[list.length - 1].ev.day) + ')이 여행 기간(' + fmtDay(t.end_date) + '까지)을 넘어요. 여행 날짜를 늘리거나 계획을 줄여 주세요.</p>';
     }
-    h += '</section><p class="muted sm">⛺는 TrailSplits 20일 계획의 야영지예요. 예상 시간은 쉬는 시간을 뺀 걷는 시간이고, 고도는 GPX 기준 대략값이에요.</p></div>';
+    if (list.length) {
+      const bad = list.filter((s) => campState(s.b).lv === 'no').length, unk = list.filter((s) => campState(s.b).lv === 'warn').length;
+      h += '<p class="sm">' + (bad ? '⛔ 야영 금지 구역 ' + bad + '일 · ' : '') + (unk ? '⚠ 등록된 야영지가 아니거나 주의할 곳 ' + unk + '일 · ' : '') + '⛺ 알려진 야영지 ' + list.filter((s) => campState(s.b).lv === 'ok').length + '일</p>';
+    }
+    h += '</section>';
+    if (window.TPCampRules && TPCampRules.isJMT(R)) {
+      const S2 = TPCampRules.SRC;
+      h += '<section><h3>⛺ 야영 규정</h3><p class="sm">JMT는 지정 야영장이 아닌 곳에서도 규정만 지키면 야영할 수 있어요(분산 야영). 단 아래 구역은 금지·제한돼요.</p><ul class="gd-ul">' +
+        '<li>요세미티 밸리~Half Dome 갈림길: Little Yosemite Valley 야영장만</li><li>투올러미 메도 앞뒤 4마일(6.4km): 백패커 야영장 1박만</li>' +
+        '<li>Thousand Island·Garnet Lake 출구 400m 안, Shadow Lake, Timberline Lake: 금지</li><li>Woods Creek~Vidette Meadow, Crabtree·Guitar Lake: 2박까지</li></ul>' +
+        '<p class="sm">어디서나: ' + TPCampRules.general.map(esc).join(' · ') + '</p>' +
+        '<p class="muted sm">출처: ' + Object.keys(S2).map((k) => '<a class="lnk" href="' + S2[k][1] + '" target="_blank" rel="noopener noreferrer">' + esc(S2[k][0]) + ' ↗</a>').join(' · ') + '. 앱은 위치로 판단할 수 있는 것만 확인하고(호수 출구 등은 대략), 현장 표지와 허가 조건이 우선이에요.</p></section>';
+    }
+    h += '<p class="muted sm">⛺는 TrailSplits 20일 계획의 야영지예요. 예상 시간은 쉬는 시간을 뺀 걷는 시간이고, 고도는 GPX 기준 대략값이에요.</p></div>';
     return h;
   }
   function dayHTML(id) {
@@ -412,6 +459,12 @@
       (R.hasEle ? '<div><small>가장 가파른 곳</small><b>' + (st.gmax > 0 ? '+' : '') + st.gmax.toFixed(0) + '%</b></div><div><small>급경사(20%↑) 구간</small><b>' + kmTxt(st.steep) + ' km</b></div>' : '') + '</div>';
     const sun = sunText(p[0], p[1], s.ev.day); if (sun) h += '<p class="sm">🌅 도착지 ' + esc(sun) + '</p>';
     h += profileSVG(s.a, s.b, [], null) + legendHTML();
+    const cs = campState(s.b);
+    if (cs.lv !== 'end') {
+      h += '<div class="st-rules">' + (cs.camp ? '<div class="st-rule ok">⛺ 알려진 야영지: ' + esc(cs.camp.name) + ' <button type="button" class="lnkbtn" data-st="campinfo" data-id="' + esc(id) + '">자세히·사진</button></div>' :
+        '<div class="st-rule warn">⚠ 도착지 300m 안에 알려진 야영지가 없어요. 규정상 분산 야영은 되지만, 물·길에서 30m 떨어진 이미 쓰던 자리가 있는지 현장 확인이 필요해요.</div>') +
+        cs.rules.map((r) => '<div class="st-rule ' + r.lv + '">' + (r.lv === 'no' ? '⛔ ' : r.lv === 'warn' ? '⚠ ' : 'ℹ ') + esc(r.t) + '</div>').join('') + '</div>';
+    }
     if (s.ev.note) h += '<p class="sm">📝 ' + esc(s.ev.note) + '</p>';
     h += '</section>';
     if (ed) {
@@ -471,13 +524,20 @@
         routeKey = key; sel = null; cancelPick();
         if (info) setRoute(info); else R = null;
         if (current && $('#stPanel')) { $('#panel').hidden = true; } current = null;
-        if (window.TPTrailPoi) TPTrailPoi.setRoute(R, key, renderBar);
+        if (window.TPTrailPoi) TPTrailPoi.setRoute(R, key, () => { renderBar(); rerenderPanel(); });
       }
       renderBar(); draw();
     },
     refresh() { if (!R) return; renderBar(); draw(); rerenderPanel(); },
     cancelPick,
     picking: () => !!pickFor,
+    // 이 지점을 도착지로 정할 수 있는 날들 (앞날 도착과 다음 날 도착 사이)
+    endOptionsAt(lat, lng) {
+      if (!R || !canEdit()) return [];
+      const list = computed(), i = nearestIdx(lat, lng, 1, R.pts.length - 1);
+      return list.filter((s, k) => { const [lo, hi] = rangeOf(list, k); return i >= lo && i <= hi && i !== s.b; }).map((s) => ({ id: s.ev.id, n: s.n, i }));
+    },
+    setEndAt(id, i) { setEnd(id, i); openDay(id); },
     pickAt,
     openList
   };

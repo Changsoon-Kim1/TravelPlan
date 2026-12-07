@@ -68,7 +68,8 @@
     for (let i = 0; i < R.pts.length; i++) { const p = R.pts[i], dx = (p[1] - lng) * k, dy = p[0] - lat, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
     return best;
   }
-  // Overpass 결과 → [lat, lng, type, name, ele, km, off]
+  const KEEP = ['description', 'note', 'fee', 'capacity', 'tents', 'toilets', 'drinking_water', 'openfire', 'fireplace', 'reservation', 'operator', 'website', 'url', 'opening_hours', 'seasonal', 'backcountry', 'wikipedia', 'wikidata', 'wikimedia_commons', 'image', 'shelter_type', 'bear_box', 'water_source', 'natural', 'intermittent'];
+  // Overpass 결과 → [lat, lng, type, name, ele, km, off, osmId, tags]
   function parse(json) {
     const out = [];
     (json.elements || []).forEach((el) => {
@@ -80,7 +81,8 @@
       const i = nearest(lat, lng), off = C.haversineKm([lat, lng], R.pts[i]);
       if (off > RADIUS_M / 1000 + 1.5 && type !== 'lake' && type !== 'meadow') return;
       if (out.some((o) => o[2] === type && o[3] === name && C.haversineKm([o[0], o[1]], [lat, lng]) < 0.3)) return; // 겹침 제거
-      out.push([Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5, type, name, isFinite(ele) ? Math.round(ele) : null, Math.round(R.cum[i] * 10) / 10, Math.round(off * 100) / 100]);
+      const kt = {}; KEEP.forEach((k) => { if (t[k] != null) kt[k] = String(t[k]).slice(0, 300); });
+      out.push([Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5, type, name, isFinite(ele) ? Math.round(ele) : null, Math.round(R.cum[i] * 10) / 10, Math.round(off * 100) / 100, el.type + '/' + el.id, kt]);
     });
     return out.sort((a, b) => a[5] - b[5]);
   }
@@ -102,14 +104,14 @@
   async function load(force) {
     const myKey = key;
     if (!force) {
-      try { const c = JSON.parse(localStorage.getItem('tp_poi:' + myKey) || 'null'); if (c && Array.isArray(c.list) && Date.now() - c.t < TTL) { list = c.list; setState('ready'); draw(); return; } } catch (e) { /* 아래에서 새로 받음 */ }
+      try { const c = JSON.parse(localStorage.getItem('tp_poi2:' + myKey) || 'null'); if (c && Array.isArray(c.list) && Date.now() - c.t < TTL) { list = c.list; setState('ready'); draw(); return; } } catch (e) { /* 아래에서 새로 받음 */ }
     }
     setState('loading');
     try {
       const json = await fetchAll();
       if (myKey !== key) return;
       list = parse(json);
-      try { localStorage.setItem('tp_poi:' + myKey, JSON.stringify({ t: Date.now(), list })); } catch (e) { /* 저장 공간 부족: 이번에만 표시 */ }
+      try { localStorage.setItem('tp_poi2:' + myKey, JSON.stringify({ t: Date.now(), list })); } catch (e) { /* 저장 공간 부족: 이번에만 표시 */ }
       setState('ready'); draw();
       toast('경로 주변 지명 ' + list.length + '곳을 불러왔어요 (야영지 ' + list.filter((p) => p[2] === 'camp').length + ')');
     } catch (e) {
@@ -139,16 +141,88 @@
       const label = (p[3] || ty.label) + (p[4] != null && (p[2] === 'pass' || p[2] === 'peak') ? ' ' + p[4].toLocaleString('ko-KR') + 'm' : '');
       const html = '<div class="poi poi-' + p[2] + '">' + (ty.icon ? '<span class="poi-i">' + ty.icon + '</span>' : '') + (showName || !ty.icon ? '<span class="poi-t">' + esc(label) + '</span>' : '') + '</div>';
       const mk = L.marker([p[0], p[1]], { icon: L.divIcon({ className: 'poi-wrap', html, iconSize: null }), zIndexOffset: isCamp ? 250 : 150, keyboard: false, title: label });
-      mk.on('click', (e) => {
+      mk.on('click', () => {
         if (window.TPStages && TPStages.picking()) { TPStages.pickAt(p[0], p[1]); return; }
-        L.popup({ offset: [0, -6] }).setLatLng([p[0], p[1]]).setContent('<b>' + esc(label) + '</b><br><small>' + ty.label + ' · 경로 ' + p[5] + 'km 지점' + (p[6] >= 0.05 ? '에서 ' + p[6] + 'km 떨어짐' : '') + '</small>' +
-          '<br><a href="' + esc(links.googleMap(p[0] + ',' + p[1])) + '" target="_blank" rel="noopener noreferrer">구글 지도 ↗</a>').openOn(map);
+        openDetail({ lat: p[0], lng: p[1], type: p[2], name: p[3], ele: p[4], osm: p[7], tags: p[8] || {}, src: 'osm' });
       });
       mk.addTo(layer);
     });
   }
 
+  // ---------- 상세 정보 + 근처 사진 (위키미디어 공용 위치 검색) ----------
+  const TAG_KO = {
+    fee: ['요금', { yes: '있음', no: '없음' }], capacity: ['정원'], tents: ['텐트 자리'], toilets: ['화장실', { yes: '있음', no: '없음' }],
+    drinking_water: ['식수', { yes: '있음', no: '없음' }], openfire: ['모닥불', { yes: '가능', no: '금지' }], fireplace: ['화덕', { yes: '있음', no: '없음' }],
+    reservation: ['예약', { yes: '필요', no: '없음', required: '필수', recommended: '권장' }], operator: ['운영'], opening_hours: ['운영 시간'], seasonal: ['계절 운영'],
+    backcountry: ['오지 야영지', { yes: '예', no: '아니오' }], bear_box: ['곰 보관함', { yes: '있음', no: '없음' }], shelter_type: ['대피소 종류'], water_source: ['물 종류'], intermittent: ['마르는 때 있음', { yes: '예', no: '아니오' }]
+  };
+  const photoMem = {};
+  async function nearPhotos(lat, lng) {
+    const k = lat.toFixed(4) + ',' + lng.toFixed(4);
+    if (photoMem[k]) return photoMem[k];
+    for (const r of [800, 2500]) {
+      const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=' + lat + '%7C' + lng +
+        '&ggsradius=' + r + '&ggsnamespace=6&ggslimit=12&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime&iiurlwidth=640';
+      const j = await (await fetch(u)).json();
+      const list = Object.values((j.query && j.query.pages) || {}).map((pg) => {
+        const ii = (pg.imageinfo || [])[0]; if (!ii || !/jpe?g/i.test(ii.mime || '')) return null;
+        const md = ii.extmetadata || {}, strip = (h) => String(h || '').replace(/<[^>]*>/g, '').trim();
+        return { src: ii.thumburl || ii.url, page: ii.descriptionurl, author: strip(md.Artist && md.Artist.value) || '작성자 미상', license: strip(md.LicenseShortName && md.LicenseShortName.value) || '' , d: pg.index || 0 };
+      }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 8);
+      if (list.length) return (photoMem[k] = { list, r });
+    }
+    return (photoMem[k] = { list: [], r: 2500 });
+  }
+  function openDetail(o) {
+    const ty = TYPES[o.type] || TYPES.camp, i = R ? nearest(o.lat, o.lng) : 0;
+    const kmAt = R ? R.cum[i] : 0, off = R ? C.haversineKm([o.lat, o.lng], R.pts[i]) : 0, ele = o.ele != null ? o.ele : (R ? Math.round(R.pts[i][2]) : null);
+    const title = o.name || ty.label;
+    let h = '<div class="panel-head" id="poiPanel" style="border-top-color:#166534"><button class="close" id="panelClose" aria-label="닫기">✕</button>' +
+      '<div class="code">' + (ty.icon || '📍') + ' ' + ty.label + (o.src === 'trailsplits' ? ' · TrailSplits 20일 계획' : o.osm ? ' · OpenStreetMap' : '') + '</div><h2>' + esc(title) + '</h2></div><div class="panel-body"><section>';
+    h += '<div class="gd-facts"><div><small>경로 위치</small><b>출발점에서 ' + kmAt.toFixed(1) + ' km</b></div>' +
+      '<div><small>경로에서</small><b>' + (off < 0.05 ? '경로 위' : off.toFixed(2) + ' km 떨어짐') + '</b></div>' +
+      (ele != null ? '<div><small>고도</small><b>' + ele.toLocaleString('ko-KR') + ' m' + (o.ele == null ? ' (경로 기준)' : '') + '</b></div>' : '') + '</div>';
+    const tags = o.tags || {}, rows = [];
+    Object.keys(TAG_KO).forEach((k) => { if (tags[k] == null) return; const d = TAG_KO[k]; rows.push('<li><b>' + d[0] + '</b> ' + esc((d[1] && d[1][tags[k]]) || tags[k]) + '</li>'); });
+    if (tags.description || tags.note) h += '<p class="sm">' + esc(tags.description || tags.note) + '</p>';
+    if (rows.length) h += '<ul class="gd-ul">' + rows.join('') + '</ul>';
+    else if (o.src === 'osm') h += '<p class="muted sm">OpenStreetMap에 등록된 자세한 정보(요금·화장실·물 등)는 없어요.</p>';
+    // 야영 규정
+    if (R && (o.type === 'camp' || o.type === 'hut') && window.TPCampRules) {
+      const rs = TPCampRules.check(R, i);
+      h += '<div class="st-rules">' + (rs.length ? rs.map((r) => '<div class="st-rule ' + r.lv + '">' + (r.lv === 'no' ? '⛔ ' : r.lv === 'warn' ? '⚠ ' : 'ℹ ') + esc(r.t) + '</div>').join('') :
+        '<div class="st-rule ok">✓ 위치로 확인한 야영 금지 구역은 아니에요. 물·길에서 30m 이상 떨어진, 이미 쓰던 자리에 야영하세요.</div>') + '</div>';
+    }
+    // 도착지로 정하기
+    const opts = window.TPStages ? TPStages.endOptionsAt(o.lat, o.lng) : [];
+    if (opts.length) h += '<div class="st-actions">' + opts.map((x) => '<button type="button" class="btn small primary" data-poi-end="' + esc(x.id) + '" data-i="' + x.i + '">📍 ' + x.n + '일차 도착지로</button>').join('') + '</div>';
+    h += '</section><section><h3>📷 근처 사진</h3><div id="poiPhotos" class="muted sm">사진을 찾는 중…</div></section>';
+    const links2 = [['구글 지도', links.googleMap(o.lat + ',' + o.lng)]];
+    if (o.osm) links2.push(['OpenStreetMap', 'https://www.openstreetmap.org/' + o.osm]);
+    if (tags.website || tags.url) links2.push(['홈페이지', tags.website || tags.url]);
+    if (tags.wikipedia) { const w = tags.wikipedia.split(':'); links2.push(['위키백과', 'https://' + (w.length > 1 ? w[0] : 'en') + '.wikipedia.org/wiki/' + encodeURIComponent(w.slice(-1)[0])]); }
+    if (o.name) links2.push(['구글 검색', 'https://www.google.com/search?q=' + encodeURIComponent(o.name + ' John Muir Trail camp')]);
+    h += '<section class="sm">' + links2.map((l) => '<a class="lnk" href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(l[0]) + ' ↗</a>').join(' · ') + '</section></div>';
+    const panel = document.getElementById('panel');
+    if (window.TPPanel && TPPanel.current()) TPPanel.close();
+    panel.innerHTML = h; panel.hidden = false; panel.scrollTop = 0;
+    document.getElementById('panelClose').onclick = () => { panel.hidden = true; };
+    panel.onclick = (e) => { const b = e.target.closest('[data-poi-end]'); if (b && window.TPStages) TPStages.setEndAt(b.dataset.poiEnd, Number(b.dataset.i)); };
+    const box = document.getElementById('poiPhotos');
+    nearPhotos(o.lat, o.lng).then((res) => {
+      if (!box.isConnected) return;
+      if (!res.list.length) { box.textContent = '반경 2.5km 안에 위키미디어 공용에 올라온 사진이 없어요. 위 구글 검색을 이용해 보세요.'; return; }
+      box.className = '';
+      box.innerHTML = '<div class="gd-photos">' + res.list.map((x) => '<figure><a href="' + esc(x.page) + '" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="' + esc(x.src) + '" alt="근처 사진"></a><figcaption>' + esc(x.author) + (x.license ? ' · ' + esc(x.license) : '') + '</figcaption></figure>').join('') + '</div>' +
+        '<p class="muted sm">위키미디어 공용에서 이 지점 반경 ' + (res.r >= 1000 ? res.r / 1000 + 'km' : res.r + 'm') + ' 안에서 찍힌 사진이에요(가까운 순). 야영지 자체가 아닌 주변 풍경일 수 있어요.</p>';
+    }).catch(() => { if (box.isConnected) box.textContent = '사진을 불러오지 못했어요.'; });
+  }
+
   window.TPTrailPoi = {
+    openDetail,
+    find(re, type) { return list.find((p) => (!type || p[2] === type) && re.test(p[3])) || null; },
+    // 이름 있는/없는 야영지·대피소 [lat, lng, name]
+    camps: () => list.filter((p) => p[2] === 'camp' || p[2] === 'hut').map((p) => [p[0], p[1], p[3] || (p[2] === 'camp' ? '야영지' : '대피소')]),
     // TPStages 가 부른다. r 이 null 이면 끈다
     setRoute(r, routeKey, cb) {
       onState = cb || onState;
