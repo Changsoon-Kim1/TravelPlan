@@ -12,16 +12,16 @@
   // z: 이 레벨부터 표시, lz: 이 레벨부터 이름도 표시, near: 이 레벨 아래에서는 경로 1km 안만 (prio 작을수록 먼저 자리 차지)
   const TYPES = {
     pass: { icon: '⛰', label: '고개', z: 9, lz: 10, prio: 0 },
-    camp: { icon: '⛺', label: '야영지', z: 11, lz: 14, prio: 1 },
-    hut: { icon: '🛖', label: '대피소·산장', z: 12, lz: 14, prio: 2 },
-    ranger: { icon: '🏠', label: '레인저 스테이션', z: 12, lz: 14, prio: 3 },
+    camp: { icon: '⛺', label: '야영지', z: 11, lz: 12, prio: 1 },
+    hut: { icon: '🛖', label: '대피소·산장', z: 12, lz: 12, prio: 2 },
+    ranger: { icon: '🏠', label: '레인저 스테이션', z: 12, lz: 12, prio: 3 },
     lake: { icon: '', label: '호수', z: 12, lz: 12, near: 14, prio: 4 },
     place: { icon: '•', label: '지명', z: 12, lz: 12, prio: 5 },
     peak: { icon: '▲', label: '봉우리', z: 12, lz: 13, near: 14, prio: 6 },
-    trailhead: { icon: '🚏', label: '트레일헤드', z: 12, lz: 14, prio: 7 },
+    trailhead: { icon: '🚏', label: '트레일헤드', z: 12, lz: 12, prio: 7 },
     meadow: { icon: '', label: '초원(메도)', z: 13, lz: 13, near: 15, prio: 8 },
-    water: { icon: '💧', label: '식수·샘', z: 13, lz: 15, prio: 9 },
-    fall: { icon: '💦', label: '폭포', z: 13, lz: 14, prio: 10 }
+    water: { icon: '💧', label: '식수·샘', z: 13, lz: 13, prio: 9 },
+    fall: { icon: '💦', label: '폭포', z: 13, lz: 13, prio: 10 }
   };
   // 도착지 이름을 붙일 때 우선순위 (작을수록 먼저)
   const NAME_RANK = { camp: 0, lake: 1, meadow: 2, pass: 3, hut: 4, ranger: 5, place: 6, trailhead: 7, fall: 8, peak: 9 };
