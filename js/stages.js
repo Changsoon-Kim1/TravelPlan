@@ -411,7 +411,7 @@
     else if (a === 'ins') insertAfter(id);
     else if (a === 'rest') restAfter(id);
     else if (a === 'del') removeDay(id);
-    else if (a === 'poi') { const q = alongList[Number(t.dataset.i)]; if (q && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: q.lat, lng: q.lng, type: q.type, name: q.name, ele: q.ele, osm: q.osm, tags: q.tags || {}, src: q.ts ? 'trailsplits' : 'osm' }); }
+    else if (a === 'poi') { const q = alongList[Number(t.dataset.i)]; if (q && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: q.lat, lng: q.lng, type: q.type, name: q.name, ele: q.ele, osm: q.osm, tags: q.tags || {}, src: q.ts ? 'trailsplits' : 'osm' }); if (q) centerOn(q.lat, q.lng); }
     else if (a === 'campinfo') { const sx = computed().find((x) => x.ev.id === id), c = sx && campAt(sx.b); if (c && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: c.lat, lng: c.lng, type: 'camp', name: c.name, src: R.camps.some((k) => k[2] === c.name) ? 'trailsplits' : 'osm' }); }
     else if (a === 'memo') { const ev = S.events.find((x) => x.id === id); if (ev) TPDialogs.openEventModal({ event: ev }); }
     else if (a === 'km') {
@@ -433,7 +433,7 @@
     if (ed) h += '<div class="st-actions"><button type="button" class="btn small primary" data-st="add">＋ 다음 날 추가</button>' +
       '<button type="button" class="btn small" data-st="auto">⚡ 자동으로 나누기</button>' +
       (R.camps.length ? '<button type="button" class="btn small" data-st="camps">⛺ 야영지 ' + R.camps.length + '곳으로 ' + (R.camps.length + 1) + '일 계획</button>' : '') + '</div>';
-    h += '</section><section><h3>날짜별</h3>';
+    h += '</section>' + climateSection() + '<section><h3>날짜별</h3>';
     if (!list.length) h += '<p class="muted">아직 계획이 없어요. ' + (ed ? '위에서 하루씩 추가하거나, 자동으로 나누거나, 야영지 계획을 불러오세요.' : '') + '</p>';
     else {
       h += '<ol class="st-list">';
@@ -465,6 +465,68 @@
     }
     h += '<p class="muted sm">⛺는 TrailSplits 20일 계획의 야영지예요. 예상 시간은 쉬는 시간을 뺀 걷는 시간이고, 고도는 GPX 기준 대략값이에요.</p></div>';
     return h;
+  }
+  // ---------- 예년 날씨 (전체 계획에만) ----------
+  function climSpots() {
+    const list = computed(), p0 = R.pts[0], pN = R.pts[R.pts.length - 1];
+    if (!R.hasEle) return [{ name: R.startName, lat: p0[0], lng: p0[1], ele: null }, { name: R.endName, lat: pN[0], lng: pN[1], ele: null }];
+    const out = [{ name: '출발점 ' + R.startName, lat: p0[0], lng: p0[1], ele: R.e[0] }];
+    if (list.length) {
+      const ends = list.map((s) => s.b).sort((x, y) => R.e[x] - R.e[y]), m = ends[Math.floor(ends.length / 2)];
+      out.push({ name: '야영지 보통 고도 (' + (list.find((s) => s.b === m).ev.place || nameAt(m)) + ')', lat: R.pts[m][0], lng: R.pts[m][1], ele: R.e[m] });
+    }
+    let hi = 0; R.e.forEach((v, i) => { if (v > R.e[hi]) hi = i; });
+    out.push({ name: '가장 높은 곳 (' + (hi === R.pts.length - 1 ? R.endName : nameAt(hi)) + ')', lat: R.pts[hi][0], lng: R.pts[hi][1], ele: R.e[hi] });
+    return out;
+  }
+  function climRange() {
+    const list = computed();
+    return list.length ? [list[0].ev.day, list[list.length - 1].ev.day] : [S.trip.start_date, S.trip.end_date];
+  }
+  const tC = (v) => (Math.round(v * 10) / 10).toLocaleString('ko-KR') + '°';
+  function climTable(res) {
+    const ok = res.spots.filter((x) => x.st);
+    if (!ok.length) return '<p class="muted sm">이 기간의 기록이 없어요.</p>';
+    const d = ok[0].st.days;
+    let h = '<div class="st-clim">' + ok.map((x) => { const t = x.st; return '<div class="st-clim-c"><div class="st-clim-h"><b>' + esc(x.name) + '</b>' + (x.ele != null ? '<small>' + mTxt(x.ele) + ' m</small>' : '') + '</div>' +
+      '<div class="st-clim-t"><span class="hi">' + tC(t.hi) + '</span> / <span class="lo">' + tC(t.lo) + '</span></div>' +
+      '<ul><li>가장 추웠던 밤 <b>' + tC(t.minLo) + '</b> · 가장 더웠던 낮 <b>' + tC(t.maxHi) + '</b></li>' +
+      '<li>영하로 떨어지는 밤 <b>' + Math.round(t.frostDays) + '일</b> / ' + d + '일</li>' +
+      '<li>비·눈 온 날(1mm↑) <b>' + t.rainDays.toFixed(1) + '일</b> · 강수량 합 <b>' + Math.round(t.precip) + 'mm</b></li>' +
+      (t.snowDays >= 0.1 ? '<li>눈 온 날(1cm↑) <b>' + t.snowDays.toFixed(1) + '일</b></li>' : '') + '</ul></div>'; }).join('') + '</div>';
+    h += '<p class="muted sm">' + res.years[0] + '~' + res.years[1] + '년 같은 기간(' + d + '일) 기록의 평균이에요. 낮 최고 / 밤 최저 기온이고, 날짜·횟수는 한 해 기준 평균이에요. ' +
+      'Open-Meteo 과거 기록(ERA5 재분석, 약 25km 격자)을 지점 고도에 맞춰 보정한 값이라 실제 산 날씨와 차이가 있을 수 있어요.</p>';
+    return h;
+  }
+  function climateSection() {
+    if (!window.TPClimate) return '';
+    return '<section><h3>🌤 예년 날씨 · ' + fmtDay(climRange()[0]) + ' ~ ' + fmtDay(climRange()[1]) + '</h3><div id="stClim"><p class="muted sm">지난 10년 기록을 불러오는 중이에요…</p></div></section>';
+  }
+  let climReq = 0;
+  function fillClimate() {
+    const box = document.getElementById('stClim'); if (!box || !window.TPClimate) return;
+    const spots = climSpots(), [a, b] = climRange(); if (!a || !b) { box.innerHTML = '<p class="muted sm">여행 날짜가 없어요.</p>'; return; }
+    const c = TPClimate.cached(spots, a, b); if (c) { box.innerHTML = climTable(c); return; }
+    const my = ++climReq;
+    TPClimate.load(spots, a, b).then((r) => { if (my !== climReq) return; const bx = document.getElementById('stClim'); if (bx) bx.innerHTML = climTable(r); })
+      .catch((e) => { if (my !== climReq) return; const bx = document.getElementById('stClim'); if (bx) bx.innerHTML = '<p class="muted sm">날씨 기록을 불러오지 못했어요 (' + esc((e && (e.name === 'AbortError' ? '시간 초과' : e.message)) || '오류') + '). 전체 계획을 다시 열면 다시 시도해요.</p>'; });
+  }
+  // 지도에서 패널에 가리지 않는 부분의 가운데로 이동
+  let flash = null;
+  function centerOn(lat, lng) {
+    const map = TPMap.leaflet(); if (!map || !map.project) return;
+    const z = Math.max(map.getZoom(), 13), size = map.getSize(), panel = $('#panel');
+    let w = size.x, hgt = size.y;
+    if (panel && !panel.hidden) {
+      const mr = map.getContainer().getBoundingClientRect(), pr = panel.getBoundingClientRect();
+      if (pr.width >= mr.width * 0.8 && pr.top > mr.top + 60) hgt = Math.max(120, pr.top - mr.top);
+      else if (pr.left > mr.left + 60) w = Math.max(120, pr.left - mr.left);
+    }
+    const pp = map.project([lat, lng], z), c = map.unproject(L.point(pp.x + size.x / 2 - w / 2, pp.y + size.y / 2 - hgt / 2), z);
+    map.setView(c, z, { animate: true });
+    if (flash) flash.remove();
+    flash = L.circleMarker([lat, lng], { radius: 16, color: '#e11d48', weight: 3, fill: false, interactive: false }).addTo(map);
+    const f = flash; setTimeout(() => { if (flash === f) { f.remove(); flash = null; } }, 4000);
   }
   // ---------- 이 날 지나가는 주요 지점·구간 설명 ----------
   let alongList = [];
@@ -554,7 +616,7 @@
   function openList() {
     if (!R) return;
     if (TPPanel.current()) TPPanel.close();
-    current = 'list'; show(listHTML());
+    current = 'list'; show(listHTML()); fillClimate();
   }
   function openDay(id, fly) {
     if (!R) return;
@@ -568,7 +630,7 @@
     const panel = $('#panel');
     if (!current || panel.hidden || !$('#stPanel', panel)) { current = null; return; }
     const top = panel.scrollTop;
-    if (current === 'list') show(listHTML());
+    if (current === 'list') { show(listHTML()); fillClimate(); }
     else { const h = dayHTML(current); if (h) show(h); else { current = 'list'; show(listHTML()); } }
     panel.scrollTop = top;
   }
