@@ -26,7 +26,7 @@
   // 도착지 이름을 붙일 때 우선순위 (작을수록 먼저)
   const NAME_RANK = { camp: 0, lake: 1, meadow: 2, pass: 3, hut: 4, ranger: 5, place: 6, trailhead: 7, fall: 8, peak: 9 };
 
-  let lastError = '';
+  let lastError = '', drawn = 0;
   let R = null, list = [], state = 'off', key = '', layer = null, campsOn = true, namesOn = true, bound = null, onState = function () {};
 
   function classify(t) {
@@ -151,7 +151,7 @@
     }).sort((a, c) => TYPES[a[2]].prio - TYPES[c[2]].prio);
     let n = 0;
     cand.forEach((p) => {
-      const ty = TYPES[p[2]];
+      const ty = TYPES[p[2]], isCamp = p[2] === 'camp' || p[2] === 'hut';
       if (n > 400) return;
       let showName = z >= ty.lz && (p[3] || p[2] === 'camp');
       const pt = map.latLngToContainerPoint ? map.latLngToContainerPoint([p[0], p[1]]) : null;
@@ -173,6 +173,7 @@
       });
       mk.addTo(layer);
     });
+    drawn = n;
   }
 
   // ---------- 상세 정보 + 근처 사진 (위키미디어 공용 위치 검색) ----------
@@ -257,7 +258,7 @@
       R = r; key = routeKey; list = []; draw(); load(false);
     },
     redraw: draw,
-    status: () => ({ state, error: lastError, count: list.length, camps: list.filter((p) => p[2] === 'camp').length, campsOn, namesOn }),
+    status: () => ({ state, drawn, error: lastError, count: list.length, camps: list.filter((p) => p[2] === 'camp').length, campsOn, namesOn }),
     toggleCamps(v) { campsOn = v; draw(); },
     toggleNames() { if (state === 'error' || state === 'off') { load(true); return; } namesOn = !namesOn; draw(); onState(); },
     reload: () => load(true),
