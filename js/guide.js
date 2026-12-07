@@ -231,7 +231,7 @@
     const syncTips = () => { const z = map.getZoom(); tips.forEach((t) => { if (t.always || z >= 9) t.m.openTooltip(); else t.m.closeTooltip(); }); };
     map.off('zoomend', syncTipsRef); syncTipsRef = syncTips; map.on('zoomend', syncTips); syncTips();
     drawPts();
-    if (fit) map.fitBounds(L.latLngBounds(guide.hubs.map((h) => [h.lat, h.lng])), { padding: [30, 30] });
+    if (fit) map.fitBounds(L.latLngBounds(guide.hubs.map((h) => [h.lat, h.lng])), { padding: [30, 30], animate: false });
   }
 
   // 안내(guide)가 없는 여행에 전체 경로 GPX만 있을 때: 경로선과 출발·도착 표시만 그린다 (예: John Muir Trail)
@@ -247,7 +247,7 @@
         .bindTooltip(x[2], { direction: 'top', offset: [0, -12], className: 'gd-tip big' }).addTo(layer);
     });
     tips = [];
-    if (fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
+    if (fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], animate: false });
   }
 
   window.TPGuide = {

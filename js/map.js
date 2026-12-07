@@ -210,9 +210,10 @@
       if (!ready) return;
       map.closePopup(); searchLayer.clearLayers();
       if (trip && trip.mode === 'general') {
-        if (trip.map_lat != null && trip.map_lng != null) map.setView([trip.map_lat, trip.map_lng], trip.map_zoom || 11);
-        else map.setView([36.5, 127.8], 7);
-      } else map.setView([33.38, 126.55], 10);
+        // 애니메이션 없이 바로 옮긴다: 이동 애니메이션 중에 경로 맞춤(fitBounds)이 오면 Leaflet이 그 요청을 무시한다
+        if (trip.map_lat != null && trip.map_lng != null) map.setView([trip.map_lat, trip.map_lng], trip.map_zoom || 11, { animate: false });
+        else map.setView([36.5, 127.8], 7, { animate: false });
+      } else map.setView([33.38, 126.55], 10, { animate: false });
     },
     colorOf: (id) => colors[id],
     isExact: (id) => !!(routes[id] && routes[id].length > 1),
