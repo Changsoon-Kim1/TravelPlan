@@ -282,6 +282,7 @@ window.App = (function () {
       S.selectedDay = (today >= S.trip.start_date && today <= S.trip.end_date) ? today : S.trip.start_date;
       S.calMonth = S.selectedDay.slice(0, 7);
     }
+    else TPGuide.set(S.trip, false); // 서버에서 경로(guide_route)가 새로 오거나 바뀐 경우도 지도에 반영
     TPMap.setRoutes(S.routes);
     TPMap.setScheduled(scheduledSet());
     TPMap.setEventPins(S.events);

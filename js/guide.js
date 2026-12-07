@@ -258,6 +258,7 @@
       const rk = enc ? enc.length + ':' + enc.slice(0, 40) : '';
       routeSrc = (trip && trip.guide_route && trip.guide_route.src) || '';
       const changed = g !== guide || rk !== routeKey;
+      if (changed && rk && !routeKey) fit = true; // 경로가 처음 생기면 경로 전체가 보이게
       guide = g; routeKey = rk;
       if (changed) {
         route = null; gpts = (g && Array.isArray(trip.guide_points)) ? trip.guide_points : [];
