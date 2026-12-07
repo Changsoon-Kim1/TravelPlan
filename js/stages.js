@@ -411,6 +411,7 @@
     else if (a === 'ins') insertAfter(id);
     else if (a === 'rest') restAfter(id);
     else if (a === 'del') removeDay(id);
+    else if (a === 'poi') { const q = alongList[Number(t.dataset.i)]; if (q && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: q.lat, lng: q.lng, type: q.type, name: q.name, ele: q.ele, osm: q.osm, tags: q.tags || {}, src: q.ts ? 'trailsplits' : 'osm' }); }
     else if (a === 'campinfo') { const sx = computed().find((x) => x.ev.id === id), c = sx && campAt(sx.b); if (c && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: c.lat, lng: c.lng, type: 'camp', name: c.name, src: R.camps.some((k) => k[2] === c.name) ? 'trailsplits' : 'osm' }); }
     else if (a === 'memo') { const ev = S.events.find((x) => x.id === id); if (ev) TPDialogs.openEventModal({ event: ev }); }
     else if (a === 'km') {
@@ -465,6 +466,53 @@
     h += '<p class="muted sm">⛺는 TrailSplits 20일 계획의 야영지예요. 예상 시간은 쉬는 시간을 뺀 걷는 시간이고, 고도는 GPX 기준 대략값이에요.</p></div>';
     return h;
   }
+  // ---------- 이 날 지나가는 주요 지점·구간 설명 ----------
+  let alongList = [];
+  const KIND = { pass: ['⛰', '고개'], lake: ['🏞', '호수'], peak: ['▲', '봉우리'], fall: ['💦', '폭포'], meadow: ['🌾', '초원'], camp: ['⛺', '야영지'], hut: ['🛖', '대피소'], ranger: ['🏠', '레인저 스테이션'], trailhead: ['🚏', '트레일헤드'] };
+  const KEEP_PRIO = { pass: 0, lake: 1, camp: 2, hut: 2, ranger: 3, trailhead: 3, fall: 4, meadow: 5, peak: 6 };
+  function alongPoints(a, b) {
+    const lo = R.cum[a], hi = R.cum[b], out = [];
+    if (window.TPTrailPoi) TPTrailPoi.along(lo, hi).forEach((p) => out.push(p));
+    // TrailSplits 추천 야영지(여행에 저장된 지점): 경로 400m 안이면 포함, 같은 자리 OSM 야영지가 있으면 이름만 합침
+    R.camps.forEach((c) => {
+      const i = nearestIdx(c[0], c[1], a, b), d = C.haversineKm([c[0], c[1]], R.pts[i]); if (d > 0.4) return;
+      const dup = out.find((p) => (p.type === 'camp' || p.type === 'hut') && C.haversineKm([p.lat, p.lng], [c[0], c[1]]) < 0.3);
+      if (dup) { dup.ts = c[2]; return; }
+      out.push({ lat: c[0], lng: c[1], type: 'camp', name: c[2], ele: R.hasEle ? Math.round(R.e[i]) : null, km: R.cum[i], off: d, ts: c[2] });
+    });
+    out.sort((x, y) => x.km - y.km);
+    // 너무 많으면 덜 중요한 것부터 뺀다 (최대 16곳)
+    while (out.length > 16) { let w = -1, wi = -1; out.forEach((p, i) => { const pr = KEEP_PRIO[p.type]; if (pr >= w) { w = pr; wi = i; } }); out.splice(wi, 1); }
+    return out;
+  }
+  function routeSummary(s, st, pts) {
+    const names = (t) => pts.filter((p) => p.type === t && p.name);
+    const nm = (p) => p.name + (p.ele != null && (p.type === 'pass' || p.type === 'peak') ? '(' + mTxt(p.ele) + 'm)' : '');
+    const parts = [];
+    const ps = names('pass'), lk = names('lake'), fl = names('fall');
+    if (ps.length) parts.push(ps.map(nm).join(', ') + ' ' + (ps.length > 1 ? '고개들을 넘고' : '고개를 넘고'));
+    if (lk.length) parts.push(lk.slice(0, 4).map(nm).join(', ') + (lk.length > 4 ? ' 외 ' + (lk.length - 4) + '곳' : '') + ' 호수 옆을 지나고');
+    if (fl.length) parts.push(fl.slice(0, 2).map(nm).join(', ') + ' 폭포를 보고');
+    let t = s.n + '일차는 ' + kmTxt(st.km) + 'km를 걷는 날이에요. ';
+    if (R.hasEle) {
+      const kind = st.up > st.down * 1.5 ? '오르막이 중심인 날' : st.down > st.up * 1.5 ? '내리막이 중심인 날' : '오르내림이 섞인 날';
+      t += kind + '(오르막 ' + mTxt(st.up) + 'm, 내리막 ' + mTxt(st.down) + 'm)이고 가장 높은 곳은 ' + mTxt(st.max) + 'm예요. ';
+      if (st.steep >= 0.5) t += '20% 넘는 급경사가 ' + kmTxt(st.steep) + 'km 있어요. ';
+    }
+    if (parts.length) t += parts.join(' ') + ' ' + (s.ev.place || nameAt(s.b)) + '에 도착해요.';
+    return t;
+  }
+  function alongHTML(s, st) {
+    if (!window.TPTrailPoi) return '';
+    const pts = alongPoints(s.a, s.b); alongList = pts;
+    const stt = TPTrailPoi.status();
+    if (!pts.length) return '<section><h3>지나가는 주요 지점</h3><p class="muted sm">' + (stt.state === 'loading' ? '주변 지명을 불러오는 중이에요…' : stt.state === 'error' ? '주변 지명을 불러오지 못했어요. 지도 위 🏷 버튼으로 다시 시도해 주세요.' : '이 구간에서 표시할 만한 지점을 찾지 못했어요.') + '</p></section>';
+    const lo = R.cum[s.a];
+    return '<section><h3>지나가는 주요 지점</h3><p class="sm st-sum">' + esc(routeSummary(s, st, pts)) + '</p><ul class="st-along">' + pts.map((p, i) => {
+      const k = KIND[p.type] || ['•', ''];
+      return '<li><button type="button" class="st-al" data-st="poi" data-i="' + i + '"><span class="st-al-i">' + k[0] + '</span><span class="st-al-n"><b>' + esc(p.name || k[1]) + '</b><small>' + k[1] + (p.ele != null ? ' · ' + mTxt(p.ele) + 'm' : '') + (p.ts ? ' · TrailSplits 추천' : '') + '</small></span><span class="st-al-k">' + kmTxt(p.km - lo) + 'km</span></button></li>';
+    }).join('') + '</ul><p class="muted sm">출발점에서의 거리예요. OpenStreetMap과 저장된 TrailSplits 야영지 기준이고, 누르면 자세히·사진이 나와요.</p></section>';
+  }
   function dayHTML(id) {
     const list = computed(), k = list.findIndex((s) => s.ev.id === id); if (k < 0) return null;
     const s = list[k], st = segStats(s.a, s.b), ed = canEdit(), p = R.pts[s.b];
@@ -479,6 +527,7 @@
       (R.hasEle ? '<div><small>가장 가파른 곳</small><b>' + (st.gmax > 0 ? '+' : '') + st.gmax.toFixed(0) + '%</b></div><div><small>급경사(20%↑) 구간</small><b>' + kmTxt(st.steep) + ' km</b></div>' : '') + '</div>';
     const sun = sunText(p[0], p[1], s.ev.day); if (sun) h += '<p class="sm">🌅 도착지 ' + esc(sun) + '</p>';
     h += profileSVG(s.a, s.b, [], null) + legendHTML();
+    h += '</section>' + alongHTML(s, st) + '<section>';
     const cs = campState(s.b);
     if (cs.lv !== 'end') {
       h += '<div class="st-rules">' + (cs.camp ? '<div class="st-rule ok">⛺ 알려진 야영지: ' + esc(cs.camp.name) + ' <button type="button" class="lnkbtn" data-st="campinfo" data-id="' + esc(id) + '">자세히·사진</button></div>' :

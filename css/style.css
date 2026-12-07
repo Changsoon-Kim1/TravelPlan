@@ -400,3 +400,11 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 /* 확대 레벨 말풍선 (+/- 버튼 왼쪽) */
 .zoom-bubble { position: absolute; right: 58px; bottom: 52px; z-index: 1000; background: #1e293b; color: #fff; font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 10px; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
 .zoom-bubble::after { content: ''; position: absolute; right: -6px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-right: 0; border-left-color: #1e293b; }
+
+.st-sum { line-height: 1.55; background: #f8fafc; border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; }
+.st-along { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.st-al { width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: 0; border-bottom: 1px solid #eef2f7; padding: 7px 2px; text-align: left; cursor: pointer; font: inherit; }
+.st-al-i { width: 22px; text-align: center; }
+.st-al-n { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.st-al-n small { color: #64748b; font-size: 11.5px; }
+.st-al-k { color: #475569; font-size: 12.5px; white-space: nowrap; }

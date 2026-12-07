@@ -275,6 +275,13 @@
       });
       return best ? best[3] : null;
     },
+    // 경로 kmA~kmB 구간에서 지나가는 주요 지점 (고개·호수·봉우리·폭포·초원·야영지·대피소 등), 경로 순서대로
+    along(kmA, kmB) {
+      const MAXOFF = { pass: 1, lake: 0.8, peak: 0.6, fall: 0.5, meadow: 0.4, camp: 0.5, hut: 0.5, ranger: 0.5, trailhead: 0.5 };
+      return list.filter((p) => MAXOFF[p[2]] != null && p[6] <= MAXOFF[p[2]] && p[5] >= kmA && p[5] <= kmB && (p[3] || p[2] === 'camp' || p[2] === 'hut'))
+        .map((p) => ({ lat: p[0], lng: p[1], type: p[2], name: p[3], ele: p[4], km: p[5], off: p[6], osm: p[7], tags: p[8] || {} }))
+        .sort((a, b) => a.km - b.km);
+    },
     TYPES
   };
 })();
