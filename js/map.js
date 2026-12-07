@@ -175,6 +175,14 @@
       colors = TPCore.assignColors(window.OLLE_COURSES);
       map = L.map(el, { zoomControl: false }).setView([33.38, 126.55], 10);
       L.control.zoom({ position: 'bottomright' }).addTo(map);
+      // 확대·축소하면 +/- 버튼 옆에 지금 레벨을 1초 보여 준다
+      const zb = document.createElement('div'); zb.id = 'zoomBubble'; zb.className = 'zoom-bubble'; zb.hidden = true; el.appendChild(zb);
+      let zbTimer = null;
+      map.on('zoomend', () => {
+        const z = map.getZoom(); if (typeof z !== 'number') return;
+        zb.textContent = '레벨 ' + (Math.round(z * 10) / 10); zb.hidden = false;
+        clearTimeout(zbTimer); zbTimer = setTimeout(() => { zb.hidden = true; }, 1000);
+      });
       map.attributionControl.setPrefix(false);
       pinLayer = L.layerGroup().addTo(map);
       favLayer = L.layerGroup().addTo(map);
