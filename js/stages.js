@@ -362,7 +362,7 @@
   }
 
   // ---------- 고도 그래프 (날짜 경계선 + 선택한 날 강조) ----------
-  function profileSVG(a, b, marks, hl) {
+  function profileSVG(a, b, marks, hl, opt) {
     if (!R.hasEle || b - a < 2) return '';
     const W = 320, H = 120, Lp = 34, Rp = 8, Tp = 8, Bp = 18, k0 = R.cum[a], span = Math.max(R.cum[b] - k0, 0.1);
     let lo = Infinity, hi = -Infinity; for (let i = a; i <= b; i++) { lo = Math.min(lo, R.e[i]); hi = Math.max(hi, R.e[i]); }
@@ -373,7 +373,21 @@
     const area = (s, t, c, op) => '<polygon points="' + poly(s, t) + ' ' + X(t).toFixed(1) + ',' + (H - Bp) + ' ' + X(s).toFixed(1) + ',' + (H - Bp) + '" fill="' + c + '" fill-opacity="' + op + '"/>';
     let h = '<svg class="elev-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="고도 그래프">' + area(a, b, BRAND, 0.12);
     if (hl) h += area(hl.a, hl.b, hl.color, 0.35);
-    h += '<polyline points="' + poly(a, b) + '" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round"/>';
+    if (opt && opt.graded && window.TPGuide && TPGuide.gradeColor) {
+      // 경사별 색: 같은 색이 이어지는 구간마다 면·선을 그 색으로 (지도 경로 색과 같은 기준)
+      const col = (i) => TPGuide.gradeColor(R.grade[i] || 0);
+      const seg = (s0, t0) => { let o = X(s0).toFixed(1) + ',' + Y(R.e[s0]).toFixed(1) + ' '; for (let i = s0 + 1; i < t0; i++) if ((i - s0) % step === 0) o += X(i).toFixed(1) + ',' + Y(R.e[i]).toFixed(1) + ' '; return o + X(t0).toFixed(1) + ',' + Y(R.e[t0]).toFixed(1); };
+      const runs = []; let s0 = a, c0 = col(a + 1);
+      for (let i = a + 2; i <= b; i++) { const c = col(i); if (c !== c0) { runs.push([s0, i - 1, c0]); s0 = i - 1; c0 = c; } }
+      runs.push([s0, b, c0]);
+      let fills = '', lines = '';
+      runs.forEach(([r0, r1, c]) => {
+        const pts = seg(r0, r1);
+        fills += '<polygon points="' + pts + ' ' + X(r1).toFixed(1) + ',' + (H - Bp) + ' ' + X(r0).toFixed(1) + ',' + (H - Bp) + '" fill="' + c + '" fill-opacity="0.22"/>';
+        lines += '<polyline points="' + pts + '" fill="none" stroke="' + c + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      });
+      h = h.replace(/<polygon[^>]*fill-opacity="0.12"\/>/, '') + fills + lines;
+    } else h += '<polyline points="' + poly(a, b) + '" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round"/>';
     (marks || []).forEach((m) => { if (m.i > a && m.i < b) h += '<line x1="' + X(m.i).toFixed(1) + '" y1="' + Tp + '" x2="' + X(m.i).toFixed(1) + '" y2="' + (H - Bp) + '" stroke="' + m.color + '" stroke-width="1" stroke-dasharray="2 2"/>'; });
     const tickKm = span > 200 ? 50 : span > 80 ? 20 : span > 30 ? 10 : span > 10 ? 2 : 1;
     for (let km = Math.ceil(k0 / tickKm) * tickKm; km <= k0 + span + 0.01; km += tickKm) { const x = Lp + (km - k0) / span * (W - Lp - Rp); h += '<text x="' + x.toFixed(1) + '" y="' + (H - 4) + '" font-size="9" text-anchor="middle" fill="#64748b">' + km + 'km</text>'; }
@@ -606,7 +620,7 @@
       '<div><small>도착지 고도</small><b>' + (R.hasEle ? mTxt(R.e[s.b]) + ' m' : '-') + '</b></div>' +
       (R.hasEle ? '<div><small>가장 가파른 곳</small><b>' + (st.gmax > 0 ? '+' : '') + st.gmax.toFixed(0) + '%</b></div><div><small>급경사(20%↑) 구간</small><b>' + kmTxt(st.steep) + ' km</b></div>' : '') + '</div>';
     const sun = sunText(p[0], p[1], s.ev.day); if (sun) h += '<p class="sm">🌅 도착지 ' + esc(sun) + '</p>';
-    h += profileSVG(s.a, s.b, [], null) + legendHTML();
+    h += profileSVG(s.a, s.b, [], null, { graded: true }) + legendHTML();
     h += '</section>' + alongHTML(s, st) + '<section>';
     const cs = campState(s.b);
     if (cs.lv !== 'end') {
