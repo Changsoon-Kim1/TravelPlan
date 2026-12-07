@@ -419,3 +419,17 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .st-clim ul { margin: 0; padding-left: 16px; color: #334155; line-height: 1.5; }
 
 .st-back { margin: 0 0 6px; }
+
+/* 지도 왼쪽 작은 아이콘 버튼 (검색·계획·지명·야영지) */
+.search-row { display: flex; gap: 6px; align-items: center; pointer-events: auto; align-self: stretch; }
+.search-row .place-form { flex: 1; }
+.place-form[hidden] { display: none; }
+.map-ico, #guideBar[data-st] button.map-ico {
+  position: relative; flex: none; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 1px solid var(--line);
+  background: rgba(255,255,255,.96); box-shadow: 0 1px 4px rgba(15,23,42,.22); font-size: 17px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; pointer-events: auto;
+}
+.map-ico.on, #guideBar[data-st] button.map-ico.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.mi-b { position: absolute; right: -6px; bottom: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #1e293b; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; white-space: nowrap; }
+.mi-b.err { background: #dc2626; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#guideBar[data-st] { flex-direction: column; flex-wrap: nowrap; align-self: flex-start; align-items: flex-start; gap: 8px; overflow: visible; padding: 0; }

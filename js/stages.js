@@ -659,10 +659,12 @@
     bar.dataset.st = '1'; bar.hidden = false;
     const ps = window.TPTrailPoi ? TPTrailPoi.status() : { state: 'off', count: 0, camps: 0, namesOn: false };
     const campN = R.camps.length + ps.camps;
-    const nameTxt = ps.state === 'loading' ? '🏷 지명 받는 중…' : ps.state === 'error' ? '🏷 지명 재시도' : '🏷 지명' + (ps.count ? ' ' + ps.count : '');
-    bar.innerHTML = '<button type="button" data-stb="list">📅 계획' + (n ? ' ' + n + '일' : '') + '</button>' +
-      '<button type="button" data-stb="names" class="' + (ps.namesOn && ps.state === 'ready' ? 'on' : '') + '"' + (ps.state === 'error' ? ' title="' + esc(ps.error || '') + '"' : '') + '>' + nameTxt + '</button>' +
-      '<button type="button" data-stb="camps" class="' + (campsOn ? 'on' : '') + '">⛺ 야영지' + (campN ? ' ' + campN : '') + '</button>';
+    const badge = (t, cls) => t ? '<span class="mi-b' + (cls ? ' ' + cls : '') + '">' + t + '</span>' : '';
+    const nameBadge = ps.state === 'loading' ? badge('…') : ps.state === 'error' ? badge('!', 'err') : badge(ps.count > 999 ? Math.round(ps.count / 100) / 10 + 'k' : ps.count);
+    const nameTitle = ps.state === 'loading' ? '지명 받는 중…' : ps.state === 'error' ? '지명 재시도 (' + (ps.error || '') + ')' : '지명 ' + ps.count + '곳 켜기/끄기';
+    bar.innerHTML = '<button type="button" class="map-ico" data-stb="list" title="일자별 계획' + (n ? ' ' + n + '일' : '') + '">📅<span class="sr">계획 ' + (n ? n + '일' : '') + '</span>' + badge(n ? n + '일' : '') + '</button>' +
+      '<button type="button" class="map-ico' + (ps.namesOn && ps.state === 'ready' ? ' on' : '') + '" data-stb="names" title="' + esc(nameTitle) + '">🏷<span class="sr">지명 ' + (ps.state === 'ready' ? ps.count : '') + '</span>' + nameBadge + '</button>' +
+      '<button type="button" class="map-ico' + (campsOn ? ' on' : '') + '" data-stb="camps" title="야영지 ' + campN + '곳 켜기/끄기">⛺<span class="sr">야영지 ' + campN + '</span>' + badge(campN || '') + '</button>';
   }
 
   window.TPStages = {

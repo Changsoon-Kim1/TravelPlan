@@ -111,6 +111,7 @@ window.App = (function () {
     if (!$('#reportRoot').hidden) { TPReport.close(); return true; }
     if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
     if (!$('#placeResults').hidden) { $('#placeResults').hidden = true; return true; }
+    if (closeSearch(true)) return true;
     const lf = TPMap.leaflet && TPMap.leaflet();
     if (lf && lf._popup && lf._popup.isOpen && lf._popup.isOpen() === true) { lf.closePopup(); return true; }
     if (window.TPStages && TPStages.back()) return true;
@@ -169,8 +170,9 @@ window.App = (function () {
   }
 
   function setupPlaceSearch() {
-    const form = $('#placeForm'), q = $('#placeQ'), list = $('#placeResults');
+    const form = $('#placeForm'), q = $('#placeQ'), list = $('#placeResults'), tg = $('#searchToggle');
     const hide = () => { list.hidden = true; list.innerHTML = ''; };
+    tg.addEventListener('click', () => { if (form.hidden) { openSearch(); q.focus(); } else closeSearch(); });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const text = q.value.trim();
@@ -181,17 +183,26 @@ window.App = (function () {
       const b = e.target.closest('button[data-i]');
       if (!b) return;
       const r = results[Number(b.dataset.i)];
-      hide(); q.blur();
+      hide(); q.blur(); closeSearch(true);
       TPPanel.close && TPPanel.close();
       TPMap.showFound(r);
     });
     q.addEventListener('input', () => { if (!q.value) { hide(); TPMap.clearFound(); } });
+  }
+  // 검색창: 평소엔 🔍 아이콘만, 누르면 입력창이 열린다
+  function openSearch() { $('#placeForm').hidden = false; $('#searchToggle').classList.add('on'); $('#searchToggle').setAttribute('aria-expanded', 'true'); }
+  function closeSearch(keepFound) {
+    const form = $('#placeForm'); if (form.hidden) return false;
+    form.hidden = true; $('#placeQ').blur(); $('#placeResults').hidden = true; $('#placeResults').innerHTML = '';
+    $('#searchToggle').classList.remove('on'); $('#searchToggle').setAttribute('aria-expanded', 'false');
+    return true;
   }
   // 코스 상세의 식당·구경거리 → 앱 지도에서 검색 (패널을 닫고 검색창에 채워 실행). terms: 검색어 후보 목록
   function findOnMap(terms) {
     terms = Array.isArray(terms) ? terms : [terms];
     showView('map');
     TPPanel.close && TPPanel.close();
+    openSearch();
     $('#placeQ').value = terms[0];
     $('#placeResults').hidden = true;
     runSearch(terms);
