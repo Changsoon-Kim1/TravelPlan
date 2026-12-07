@@ -160,9 +160,25 @@
         TPUtil.toast('기본 지도 서버에 연결할 수 없어 대체 서버로 전환했어요');
       }
     });
-    L.control.layers(bases, null, { position: 'topright', collapsed: true }).addTo(map);
+    layersCtl = L.control.layers(bases, null, { position: 'topright', collapsed: true }).addTo(map);
+    // 손가락 터치로도 열리게: 접힌 버튼을 누르면 직접 펼친다 (마우스는 원래대로 올리면 펼쳐짐)
+    const lc = layersCtl, box = lc.getContainer();
+    if (box instanceof Element) {
+    let lastTap = 0;
+    const onToggle = (e) => {
+      if (!e.target.closest || !e.target.closest('.leaflet-control-layers-toggle')) return;
+      e.preventDefault(); e.stopPropagation();
+      if (Date.now() - lastTap < 500) return; lastTap = Date.now();
+      lc.expand();
+    };
+    box.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') onToggle(e); }, true);
+    box.addEventListener('touchend', onToggle, true);
+    box.addEventListener('click', onToggle, true);
+    map.on('baselayerchange', () => setTimeout(() => lc.collapse(), 150));
+    }
   }
 
+  let layersCtl = null;
   const TPMap = {
     init(opts) {
       onSelect = opts.onSelect;
@@ -223,6 +239,8 @@
         else map.setView([36.5, 127.8], 7, { animate: false });
       } else map.setView([33.38, 126.55], 10, { animate: false });
     },
+    // 지도 종류 메뉴가 펼쳐져 있으면 접는다 (뒤로 가기)
+    collapseLayers() { const b = layersCtl && layersCtl.getContainer(); if (b instanceof Element && b.classList.contains('leaflet-control-layers-expanded') === true) { layersCtl.collapse(); return true; } return false; },
     colorOf: (id) => colors[id],
     isExact: (id) => !!(routes[id] && routes[id].length > 1),
     exactCount: () => Object.keys(routes).filter((id) => routes[id] && routes[id].length > 1).length,

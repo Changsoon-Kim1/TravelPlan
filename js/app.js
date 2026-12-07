@@ -112,6 +112,7 @@ window.App = (function () {
     if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
     if (!$('#placeResults').hidden) { $('#placeResults').hidden = true; return true; }
     if (closeSearch(true)) return true;
+    if (TPMap.collapseLayers && TPMap.collapseLayers()) return true;
     const lf = TPMap.leaflet && TPMap.leaflet();
     if (lf && lf._popup && lf._popup.isOpen && lf._popup.isOpen() === true) { lf.closePopup(); return true; }
     if (window.TPStages && TPStages.back()) return true;
