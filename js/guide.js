@@ -4,7 +4,7 @@
   'use strict';
   const { $, $$, esc, links } = TPUtil;
   let layer = null, guide = null, tips = [], syncTipsRef = function () {};
-  let route = null, routeKey = '', cum = [], hubIdx = {}, gpts = [], ptsLayer = null, ptsOn = false;
+  let route = null, routeKey = '', routeSrc = '', cum = [], hubIdx = {}, gpts = [], ptsLayer = null, ptsOn = false;
   // 구글 폴리라인 방식(위도·경도·고도 3개 값)으로 압축된 실제 경로를 푼다
   function decodeRoute(enc) {
     const out = []; let i = 0, a = 0, b = 0, c = 0;
@@ -208,7 +208,7 @@
     const map = TPMap.leaflet();
     if (!map) return;
     if (layer) { layer.remove(); layer = null; }
-    if (!guide) return;
+    if (!guide) { if (route && route.length > 1) drawPlain(map, fit); return; }
     layer = L.layerGroup().addTo(map);
     guide.sections.forEach((s) => {
       const hs = guide.hubs.filter((h) => h.section === s.id), next = guide.hubs[guide.hubs.indexOf(hs[hs.length - 1]) + 1];
@@ -234,16 +234,34 @@
     if (fit) map.fitBounds(L.latLngBounds(guide.hubs.map((h) => [h.lat, h.lng])), { padding: [30, 30] });
   }
 
+  // 안내(guide)가 없는 여행에 전체 경로 GPX만 있을 때: 경로선과 출발·도착 표시만 그린다 (예: John Muir Trail)
+  function drawPlain(map, fit) {
+    const pts = route.map((p) => [p[0], p[1]]);
+    let km = 0; for (let i = 1; i < route.length; i++) km += TPCore.haversineKm(route[i - 1], route[i]);
+    const src = routeSrc ? ' · ' + routeSrc : '';
+    layer = L.layerGroup().addTo(map);
+    L.polyline(pts, { color: '#fff', weight: 7, opacity: 0.85 }).addTo(layer);
+    L.polyline(pts, { color: '#c2410c', weight: 4, opacity: 0.95 }).bindTooltip('전체 경로 약 ' + Math.round(km) + 'km' + esc(src), { sticky: true }).addTo(layer);
+    [[pts[0], '🚩', '출발'], [pts[pts.length - 1], '🏁', '도착']].forEach((x) => {
+      L.marker(x[0], { icon: L.divIcon({ className: 'gd-pin-wrap', iconSize: null, html: '<div class="gd-pin big" style="--c:#c2410c">' + x[1] + '</div>' }), zIndexOffset: 600, title: x[2] })
+        .bindTooltip(x[2], { direction: 'top', offset: [0, -12], className: 'gd-tip big' }).addTo(layer);
+    });
+    tips = [];
+    if (fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
+  }
+
   window.TPGuide = {
     // 여행이 바뀔 때 호출. fit=true 면 지도를 길 전체에 맞춘다
     set(trip, fit) {
       const g = trip && trip.guide && window.TP_GUIDES && window.TP_GUIDES[trip.guide] || null;
-      const rk = g && trip.guide_route && trip.guide_route.enc ? trip.guide_route.enc.length + ':' + trip.guide_route.enc.slice(0, 40) : '';
+      const enc = (trip && trip.guide_route && trip.guide_route.enc) || '';
+      const rk = enc ? enc.length + ':' + enc.slice(0, 40) : '';
+      routeSrc = (trip && trip.guide_route && trip.guide_route.src) || '';
       const changed = g !== guide || rk !== routeKey;
       guide = g; routeKey = rk;
       if (changed) {
         route = null; gpts = (g && Array.isArray(trip.guide_points)) ? trip.guide_points : [];
-        if (rk) { try { route = decodeRoute(trip.guide_route.enc); indexRoute(); } catch (e) { route = null; } }
+        if (rk) { try { route = decodeRoute(enc); if (g) indexRoute(); } catch (e) { route = null; } }
       }
       const bar = $('#guideBar');
       if (bar) {
@@ -252,7 +270,7 @@
           (gpts.length ? '<button type="button" data-pts="1" class="' + (ptsOn ? 'on' : '') + '">📌 GPX 지점 ' + gpts.length + '</button>' : '') +
           guide.sections.map((s) => '<button type="button" data-sec="' + s.id + '"><span class="dot" style="background:' + s.color + '"></span>' + esc(s.name) + '</button>').join('') : '';
       }
-      if (changed || fit) draw(fit && !!guide);
+      if (changed || fit) draw(!!fit);
     },
     active: () => !!guide,
     openOverview() { if (guide) show(overviewHTML()); },
