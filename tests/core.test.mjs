@@ -146,3 +146,23 @@ test('GPX 고도(ele) 읽기·보존과 고도 프로필', () => {
   assert.deepEqual(q, [[33.1, 126.1], [33.2, 126.2]]);
   assert.equal(C.elevationProfile(q), null);
 });
+
+test('장거리 경로 GPX: 트랙 이어 붙이기·웨이포인트·출발/도착 이름·인코딩 왕복', () => {
+  const trk = (name, pts) => '<trk><name>' + name + '</name><trkseg>' + pts.map((p) => '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"><ele>' + p[2] + '</ele></trkpt>').join('') + '</trkseg></trk>';
+  const a = [], b = [];
+  for (let i = 0; i <= 50; i++) a.push([37.5 + i * 0.001, 127.0 + i * 0.0005, 100 + i]);
+  b.push(a[50]);
+  for (let i = 51; i <= 100; i++) b.push([37.5 + i * 0.001, 127.0 + Math.sin(i / 5) * 0.003, 100 + i * 2]);
+  const gpx = '<?xml version="1.0"?><gpx><metadata><name>Test Trail: 북문 to 남문, 2-day plan</name></metadata>' +
+    '<wpt lat="37.55" lon="127.025"><name>Night 1: 계곡 야영장</name></wpt><wpt lat="37.56" lon="127.0"><name>전망대</name><sym>Scenic</sym></wpt>' +
+    trk('Day 1: 북문 to 계곡', a) + trk('Day 2: 계곡 to 남문', b) + '</gpx>';
+  const r = C.parseRouteGpx(gpx);
+  assert.equal(r.pts.length, 101); // 이어지는 같은 점은 하나로
+  assert.equal(r.startName, '북문'); assert.equal(r.endName, '남문');
+  assert.deepEqual(r.wpts.map((w) => [w[2], w[3]]), [['계곡 야영장', 'camp'], ['전망대', 'wpt']]);
+  const e = C.encodeRoute(r.pts), d = C.decodeRoute(e.enc);
+  assert.ok(e.hasEle && d.length === e.count && d.length < 101 && d.length > 5);
+  assert.deepEqual(d[0], [37.5, 127, 100]); assert.deepEqual(d[d.length - 1], [37.6, 127 + Math.round(Math.sin(20) * 300) / 1e5, 300]);
+  assert.ok(Math.abs(C.pathLengthKm(d) - C.pathLengthKm(r.pts)) < 0.2);
+  assert.deepEqual(C.guessEnds(['그냥 이름']), { startName: '', endName: '' });
+});

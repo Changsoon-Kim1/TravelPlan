@@ -56,6 +56,7 @@ window.App = (function () {
       else if (act === 'trips') TPTrips.open();
       else if (act === 'album') window.open('album.html', '_blank', 'noopener');
       else if (act === 'gpx') TPDialogs.openGpxModal();
+      else if (act === 'route') TPRouteGpx.open();
       else if (act === 'refresh') refresh(false);
       else if (act === 'login') TPDialogs.openLoginModal();
       else if (act === 'logout') { TPData.logout(); resetState(); boot(); }
@@ -259,6 +260,7 @@ window.App = (function () {
     $$('#menu [data-guest]').forEach((el) => { el.hidden = mode === 'owner'; });
     $$('#menu [data-olle]').forEach((el) => { if (!isOlle()) el.hidden = true; });
     $$('#menu [data-needtrip]').forEach((el) => { if (!t) el.hidden = true; });
+    $$('#menu [data-general]').forEach((el) => { if (!t || t.mode !== 'general' || t.guide) el.hidden = true; });
     $('#menuUser').textContent = mode === 'owner' ? TPData.email() : '';
     $('#menuUser').hidden = mode !== 'owner';
     // 여행 종류에 따른 화면 구성

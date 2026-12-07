@@ -203,6 +203,52 @@
     }
     return { d, e, min: Math.min(...e), max: Math.max(...e), up, down, total: d[d.length - 1] };
   }
+  // ---------- 장거리 경로 GPX (일자별 계획용) ----------
+  // 트랙(여러 개면 파일 순서대로 이어 붙임) + 웨이포인트 + 출발·도착 이름 추측
+  function parseRouteGpx(text) {
+    text = String(text);
+    const raw = parseGpx(text), pts = [];
+    raw.forEach((p) => { if (!pts.length || haversineKm(pts[pts.length - 1], p) > 0.002) pts.push(p); });
+    const wpts = [];
+    const re = /<wpt\b([^>]*)>([\s\S]*?)<\/wpt>/gi; let m;
+    const tag = (body, t) => { const x = new RegExp('<' + t + '>\\s*(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?\\s*</' + t + '>', 'i').exec(body); return x ? x[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").trim() : ''; };
+    while ((m = re.exec(text))) {
+      const la = /\blat\s*=\s*["']([-\d.eE+]+)["']/.exec(m[1]), lo = /\blon\s*=\s*["']([-\d.eE+]+)["']/.exec(m[1]);
+      if (!la || !lo) continue;
+      const name = tag(m[2], 'name'), sym = tag(m[2], 'sym'), type = tag(m[2], 'type');
+      const isCamp = /camp|night|tent|야영|캠프|비박|bivouac|shelter|hut|lodge|albergue|refug/i.test(name + ' ' + sym + ' ' + type);
+      wpts.push([Math.round(parseFloat(la[1]) * 1e5) / 1e5, Math.round(parseFloat(lo[1]) * 1e5) / 1e5, (name.replace(/^(night|day)\s*\d+\s*[:.\-]\s*/i, '') || sym || '지점').slice(0, 80), isCamp ? 'camp' : 'wpt']);
+    }
+    const names = []; const nr = /<(?:trk|rte|metadata)\b[^>]*>\s*(?:<[^>]+>\s*)*?<name>\s*(?:<!\[CDATA\[)?([^<\]]*)/gi;
+    while ((m = nr.exec(text))) names.push(m[1].trim());
+    return { pts, wpts, ...guessEnds(names) };
+  }
+  // "A to B", "A - B", "A → B", "A~B" 형태의 이름에서 출발·도착 이름을 찾는다
+  function guessEnds(names) {
+    const split = (n) => { const x = /^(?:.*?:\s*)?(.+?)\s+(?:to|→|->|–|-|~|에서)\s+(.+?)(?:,.*)?$/i.exec(n || ''); return x ? [x[1].trim(), x[2].trim()] : null; };
+    const first = names.map(split).find(Boolean), last = names.map(split).filter(Boolean).pop();
+    return { startName: first ? first[0] : '', endName: last ? last[1] : '' };
+  }
+  // 경로 → 구글 폴리라인 방식(위도·경도·고도) 문자열. 점이 많으면 허용 오차를 키워 maxPts 이하로
+  function encodeRoute(points, maxPts) {
+    let tol = 10, sp = simplifyPath(points, tol);
+    while (sp.length > (maxPts || 8000) && tol < 200) { tol *= 1.5; sp = simplifyPath(points, tol); }
+    const enc = (v) => { v = v < 0 ? ~(v << 1) : v << 1; let o = ''; while (v >= 0x20) { o += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return o + String.fromCharCode(v + 63); };
+    let out = '', pa = 0, pb = 0, pc = 0, lastE = 0;
+    sp.forEach((p) => {
+      const a = Math.round(p[0] * 1e5), b = Math.round(p[1] * 1e5);
+      const c = p.length > 2 && isFinite(p[2]) ? Math.round(p[2]) : lastE; lastE = c;
+      out += enc(a - pa) + enc(b - pb) + enc(c - pc); pa = a; pb = b; pc = c;
+    });
+    return { enc: out, count: sp.length, tol, hasEle: points.filter((p) => p.length > 2 && isFinite(p[2])).length > points.length * 0.8 };
+  }
+  function decodeRoute(enc) {
+    const out = []; let i = 0, a = 0, b = 0, c = 0;
+    const next = () => { let r = 0, sh = 0, x; do { x = enc.charCodeAt(i++) - 63; r |= (x & 0x1f) << sh; sh += 5; } while (x >= 0x20); return (r & 1) ? ~(r >> 1) : (r >> 1); };
+    while (i < enc.length) { a += next(); b += next(); c += next(); out.push([a / 1e5, b / 1e5, c]); }
+    return out;
+  }
+
   // ---------- 시간이 있는 GPX 기록 (사진 앨범용) ----------
   // [{lat, lon, ele, t(ms)}] — 시간이 없는 점은 건너뛴다
   function parseGpxTrack(text) {
@@ -371,6 +417,7 @@
   }
 
   const api = {
+    parseRouteGpx, guessEnds, encodeRoute, decodeRoute,
     searchTerms, elevationProfile, mercX, mercY, findStays, parseGpxTrack, nameTime, locateOnTrack, trackStats,
     PALETTE, mainNum, areAdjacent, assignColors,
     pad2, toMin, fromMin, normTime, parseISO, toISO, addDays, daysBetween, weekday, dateRange, daysInMonth, defaultEnd,

@@ -208,7 +208,7 @@
     if (o.osm) links2.push(['OpenStreetMap', 'https://www.openstreetmap.org/' + o.osm]);
     if (tags.website || tags.url) links2.push(['홈페이지', tags.website || tags.url]);
     if (tags.wikipedia) { const w = tags.wikipedia.split(':'); links2.push(['위키백과', 'https://' + (w.length > 1 ? w[0] : 'en') + '.wikipedia.org/wiki/' + encodeURIComponent(w.slice(-1)[0])]); }
-    if (o.name) links2.push(['구글 검색', 'https://www.google.com/search?q=' + encodeURIComponent(o.name + ' John Muir Trail camp')]);
+    if (o.name) links2.push(['구글 검색', 'https://www.google.com/search?q=' + encodeURIComponent(o.name + ' ' + ((S.trip && S.trip.title) || '') + (o.type === 'camp' ? ' camp' : ''))]);
     h += '<section class="sm">' + links2.map((l) => '<a class="lnk" href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(l[0]) + ' ↗</a>').join(' · ') + '</section></div>';
     const panel = document.getElementById('panel');
     if (window.TPPanel && TPPanel.current()) TPPanel.close();
