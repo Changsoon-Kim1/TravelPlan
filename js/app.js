@@ -113,6 +113,7 @@ window.App = (function () {
     if (!$('#placeResults').hidden) { $('#placeResults').hidden = true; return true; }
     const lf = TPMap.leaflet && TPMap.leaflet();
     if (lf && lf._popup && lf._popup.isOpen && lf._popup.isOpen() === true) { lf.closePopup(); return true; }
+    if (window.TPStages && TPStages.back()) return true;
     if (!$('#panel').hidden) { if (TPPanel.current()) TPPanel.close(); else $('#panel').hidden = true; return true; }
     if (S.view === 'cal') { showView('map'); return true; }
     return false;

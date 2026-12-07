@@ -411,8 +411,9 @@
     else if (a === 'ins') insertAfter(id);
     else if (a === 'rest') restAfter(id);
     else if (a === 'del') removeDay(id);
-    else if (a === 'poi') { const q = alongList[Number(t.dataset.i)]; if (q && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: q.lat, lng: q.lng, type: q.type, name: q.name, ele: q.ele, osm: q.osm, tags: q.tags || {}, src: q.ts ? 'trailsplits' : 'osm' }); if (q) centerOn(q.lat, q.lng); }
-    else if (a === 'campinfo') { const sx = computed().find((x) => x.ev.id === id), c = sx && campAt(sx.b); if (c && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: c.lat, lng: c.lng, type: 'camp', name: c.name, src: R.camps.some((k) => k[2] === c.name) ? 'trailsplits' : 'osm' }); }
+    else if ((a === 'poi' || a === 'campinfo') && current && current !== 'list') { backTo = { id: current, top: $('#panel').scrollTop }; }
+    if (a === 'poi') { const q = alongList[Number(t.dataset.i)]; if (q && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: q.lat, lng: q.lng, type: q.type, name: q.name, ele: q.ele, osm: q.osm, tags: q.tags || {}, src: q.ts ? 'trailsplits' : 'osm' }); if (q) centerOn(q.lat, q.lng); addBackBtn(); }
+    else if (a === 'campinfo') { const sx = computed().find((x) => x.ev.id === id), c = sx && campAt(sx.b); if (c && window.TPTrailPoi) TPTrailPoi.openDetail({ lat: c.lat, lng: c.lng, type: 'camp', name: c.name, src: R.camps.some((k) => k[2] === c.name) ? 'trailsplits' : 'osm' });  addBackBtn(); }
     else if (a === 'memo') { const ev = S.events.find((x) => x.id === id); if (ev) TPDialogs.openEventModal({ event: ev }); }
     else if (a === 'km') {
       const inp = $('#stKm'); const v = Number(inp && inp.value);
@@ -510,6 +511,23 @@
     const my = ++climReq;
     TPClimate.load(spots, a, b).then((r) => { if (my !== climReq) return; const bx = document.getElementById('stClim'); if (bx) bx.innerHTML = climTable(r); })
       .catch((e) => { if (my !== climReq) return; const bx = document.getElementById('stClim'); if (bx) bx.innerHTML = '<p class="muted sm">날씨 기록을 불러오지 못했어요 (' + esc((e && (e.name === 'AbortError' ? '시간 초과' : e.message)) || '오류') + '). 전체 계획을 다시 열면 다시 시도해요.</p>'; });
+  }
+  // 상세(지점·야영지)에서 뒤로 가기 → 보던 일차 화면으로
+  let backTo = null;
+  function addBackBtn() {
+    const head = $('#poiPanel'); if (!head || !backTo) return;
+    const n = (computed().find((x) => x.ev.id === backTo.id) || {}).n;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small st-back'; b.textContent = '◀ ' + (n ? n + '일차' : '돌아가기');
+    b.addEventListener('click', (e) => { e.stopPropagation(); back(); });
+    head.insertBefore(b, head.firstChild.nextSibling);
+  }
+  function back() {
+    const panel = $('#panel');
+    if (!backTo || panel.hidden || !$('#poiPanel', panel)) { backTo = null; return false; }
+    const r = backTo; backTo = null;
+    if (!computed().some((x) => x.ev.id === r.id)) return false;
+    openDay(r.id, false); panel.scrollTop = r.top;
+    return true;
   }
   // 지도에서 패널에 가리지 않는 부분의 가운데로 이동
   let flash = null;
@@ -659,6 +677,7 @@
       }
       renderBar(); draw();
     },
+    back,
     refresh() { if (!R) return; renderBar(); draw(); rerenderPanel(); },
     cancelPick,
     picking: () => !!pickFor,
