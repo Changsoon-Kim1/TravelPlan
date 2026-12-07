@@ -119,7 +119,7 @@
       const allDayNow = f('fAllDay').checked;
       const ev = {
         id: editing ? editing.id : null,
-        kind: f('fKind').value, course_id: f('fKind').value === 'olle' ? (f('fCourse').value || null) : null,
+        kind: f('fKind').value, course_id: f('fKind').value === 'olle' ? (f('fCourse').value || null) : (editing && editing.course_id === 'stage' ? 'stage' : null),
         title: f('fTitle').value.trim(), day: f('fDay').value, end_day: f('fEndDay').value || null,
         start_time: allDayNow ? null : (f('fStart').value || null), end_time: allDayNow ? null : (f('fEnd').value || null),
         note: f('fNote').value.trim(),

@@ -263,15 +263,17 @@
       if (changed) {
         route = null; gpts = (g && Array.isArray(trip.guide_points)) ? trip.guide_points : [];
         if (rk) { try { route = decodeRoute(enc); if (g) indexRoute(); } catch (e) { route = null; } }
+        if (route && !g) { cum = [0]; for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + TPCore.haversineKm(route[i - 1], route[i])); }
       }
       const bar = $('#guideBar');
       if (bar) {
-        bar.hidden = !guide;
+        bar.hidden = !guide; // 안내가 없고 경로만 있으면 아래 TPStages가 막대를 채운다
         bar.innerHTML = guide ? '<button type="button" data-ov="1">📖 ' + esc(guide.short) + ' 개요</button>' +
           (gpts.length ? '<button type="button" data-pts="1" class="' + (ptsOn ? 'on' : '') + '">📌 GPX 지점 ' + gpts.length + '</button>' : '') +
           guide.sections.map((s) => '<button type="button" data-sec="' + s.id + '"><span class="dot" style="background:' + s.color + '"></span>' + esc(s.name) + '</button>').join('') : '';
       }
       if (changed || fit) draw(!!fit);
+      if (window.TPStages) TPStages.onTrip(trip, !guide && route ? { pts: route, cum, trip } : null);
     },
     active: () => !!guide,
     openOverview() { if (guide) show(overviewHTML()); },

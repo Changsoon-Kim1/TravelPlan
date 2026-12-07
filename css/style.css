@@ -355,3 +355,19 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 
 .gd-pt { background: none; border: 0; font-size: 15px; line-height: 20px; text-align: center; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
 #guideBar button.on { background: var(--brand); color: #fff; }
+/* 일자별 구간 계획 (stages.js) */
+.st-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.st-list { list-style: none; padding: 0; margin: 4px 0 0; }
+.st-list li { display: flex; align-items: flex-start; gap: 2px; padding: 9px 6px; border-bottom: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 14px; }
+.st-list li:hover, .st-list li.on { background: #f1f5f9; }
+.st-list li .gd-no { margin-top: 1px; flex: none; }
+.st-list li.st-rest { cursor: default; color: var(--muted); }
+.st-km { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; }
+.st-km input { width: 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+.st-nav { display: flex; justify-content: space-between; gap: 6px; }
+.st-f { display: block; margin-top: 12px; font-size: 14px; }
+.st-f input, .st-f select { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+.st-chk { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 14px; }
+.lnkbtn { border: 0; background: none; color: var(--brand); font-size: 12.5px; padding: 0 2px; text-decoration: underline; cursor: pointer; }
+.st-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 8px 10px; background: #1e293b; color: #fff; border-radius: 10px; font-size: 13.5px; box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: auto; }
+.gd-pin.st-drag { outline: 3px solid rgba(255,255,255,.7); cursor: grab; }

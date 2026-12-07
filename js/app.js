@@ -106,6 +106,7 @@ window.App = (function () {
   // ---------- 뒤로 가기: 열린 창·패널만 닫고 페이지는 벗어나지 않는다 ----------
   function closeTopLayer() {
     if ($('#modalRoot').firstChild) { TPUtil.closeModal(); return true; }
+    if (window.TPStages && TPStages.cancelPick()) return true;
     if (!$('#reportRoot').hidden) { TPReport.close(); return true; }
     if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
     if (!$('#placeResults').hidden) { $('#placeResults').hidden = true; return true; }
@@ -292,6 +293,7 @@ window.App = (function () {
     applyFilter();
     TPCalendar.render();
     if (keepUI) TPPanel.refreshSchedule();
+    if (window.TPStages) TPStages.refresh();
   }
 
   // 올레 + 내가 추가한 코스(한라산·오름) 목록을 다시 만들고 색·지도를 맞춘다
@@ -349,6 +351,7 @@ window.App = (function () {
     if (S.filter === 'sched') applyFilter();
     TPPanel.refreshSchedule();
     TPCalendar.render();
+    if (window.TPStages) TPStages.refresh();
     persist();
   }
 
