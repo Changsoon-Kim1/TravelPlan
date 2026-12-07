@@ -148,10 +148,30 @@
     await runAll(jobs.map((ev) => () => saveEv(ev)));
   }
   async function runAll(tasks) { for (let i = 0; i < tasks.length; i += 4) await Promise.all(tasks.slice(i, i + 4).map((f) => f())); }
-  async function commit(label, fn) {
+  // 계획이 여행 기간 밖으로 나가면 여행 기간을 맞춘다 (소유자만: 공유 링크로는 여행 정보를 못 바꿈)
+  // shift: 계획 전체를 옮긴 날수 → 여행 기간도 같이 옮김
+  async function fitTrip(shift) {
+    if (!TPData.isOwner() || !S.trip) return '';
+    const st = S.events.filter((e) => e.course_id === 'stage').map((e) => e.day).sort();
+    if (!st.length) return '';
+    let s1 = S.trip.start_date, e1 = S.trip.end_date;
+    if (shift) { s1 = C.addDays(s1, shift); e1 = C.addDays(e1, shift); }
+    if (st[0] < s1) s1 = st[0];
+    if (st[st.length - 1] > e1) e1 = st[st.length - 1];
+    if (s1 === S.trip.start_date && e1 === S.trip.end_date) return '';
+    const t = await TPData.updateTrip({ start_date: s1, end_date: e1 });
+    S.trip = Object.assign({}, S.trip, { start_date: t.start_date, end_date: t.end_date });
+    App.refresh(true);
+    return ' · 여행 기간도 ' + fmtDay(s1) + '~' + fmtDay(e1) + '로 맞췄어요';
+  }
+  async function commit(label, fn, opts) {
     if (busy) return; if (!canEdit()) { toast('보기 전용 링크라 바꿀 수 없어요', 'err'); return; }
     busy = true;
-    try { await fn(); if (R) await retitle(); App.afterEventsChanged(); if (label) toast(label); }
+    try {
+      await fn(); if (R) await retitle(); App.afterEventsChanged();
+      let more = ''; if (!(opts && opts.noFit)) { try { more = await fitTrip(opts && opts.shift); } catch (e) { more = ' (여행 기간은 못 바꿨어요)'; } }
+      if (label) toast(label + more);
+    }
     catch (err) { toast(err.message || '저장하지 못했어요', 'err'); App.afterEventsChanged(); }
     finally { busy = false; }
   }
@@ -539,12 +559,17 @@
     },
     setEndAt(id, i) { setEnd(id, i); openDay(id); },
     // fromDay(포함) 이후의 계획 날짜를 delta일 옮긴다. 여행 시작일을 바꾸거나, 일정 창에서 계획 하루의 날짜를 바꿨을 때
-    async shiftFrom(fromDay, delta, exceptId) {
+    // opts.noFit: 여행 기간은 이미 바꿨음(여행 시작일 변경)
+    async shiftFrom(fromDay, delta, exceptId, opts) {
       if (!delta) return;
-      const list = S.events.filter((e) => e.course_id === 'stage' && e.id !== exceptId && e.day >= fromDay).sort((x, y) => (x.day < y.day ? -1 : 1));
-      if (!list.length) return;
+      const all = S.events.filter((e) => e.course_id === 'stage' && e.id !== exceptId);
+      const list = all.filter((e) => e.day >= fromDay).sort((x, y) => (x.day < y.day ? -1 : 1));
+      const whole = !all.some((e) => e.day < fromDay); // 첫날부터 전부 옮김 → 여행 기간도 같이 옮김
+      if (!list.length && !whole) return;
       if (delta > 0) list.reverse();
-      await commit('뒤 계획 ' + list.length + '일도 ' + Math.abs(delta) + '일 ' + (delta > 0 ? '뒤로' : '앞으로') + ' 옮겼어요', () => runAll(list.map((e) => () => saveEv(Object.assign({}, e, { day: C.addDays(e.day, delta) })))));
+      await commit((list.length ? '뒤 계획 ' + list.length + '일도 ' + Math.abs(delta) + '일 ' + (delta > 0 ? '뒤로' : '앞으로') + ' 옮겼어요' : '날짜를 옮겼어요'),
+        () => runAll(list.map((e) => () => saveEv(Object.assign({}, e, { day: C.addDays(e.day, delta) })))),
+        { noFit: opts && opts.noFit, shift: whole ? delta : 0 });
     },
     pickAt,
     openList

@@ -28,8 +28,10 @@
 
   function build() {
     const t = S.trip;
-    const days = eachDay(t.start_date, t.end_date);
     const evs = S.events.slice().sort(C.compareEvents);
+    // 여행 기간 밖 일정도 빠지지 않게 날짜 범위를 넓힌다
+    const evDays = evs.map((e) => e.day).filter(Boolean).sort();
+    const days = eachDay(evDays.length && evDays[0] < t.start_date ? evDays[0] : t.start_date, evDays.length && evDays[evDays.length - 1] > t.end_date ? evDays[evDays.length - 1] : t.end_date);
     const olle = evs.filter((e) => e.course_id && byId(e.course_id));
     const km = olle.reduce((s, e) => s + byId(e.course_id).distance, 0);
     const walkDays = new Set(olle.map((e) => e.day)).size;

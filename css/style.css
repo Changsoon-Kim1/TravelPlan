@@ -376,7 +376,7 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .leaflet-container .leaflet-interactive { -webkit-tap-highlight-color: transparent; }
 /* 경로 주변 지명 (trailpoi.js) */
 .poi-wrap { background: none; border: 0; }
-.poi { transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.poi { transform: translate(-8px, -50%); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
 .poi-i { font-size: 14px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
 .poi-t { font-size: 11px; font-weight: 600; color: #1e293b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 .poi-lake .poi-t { color: #1d4ed8; font-style: italic; }

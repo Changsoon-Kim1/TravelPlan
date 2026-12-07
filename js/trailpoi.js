@@ -9,18 +9,19 @@
   const TTL = 30 * 864e5;
   const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   // z: 이 축척부터 표시, lz: 이 축척부터 이름도 표시
+  // z: 이 레벨부터 표시, lz: 이 레벨부터 이름도 표시, near: 이 레벨 아래에서는 경로 1km 안만 (prio 작을수록 먼저 자리 차지)
   const TYPES = {
-    camp: { icon: '⛺', label: '야영지', z: 11, lz: 13 },
-    hut: { icon: '🛖', label: '대피소·산장', z: 10, lz: 12 },
-    ranger: { icon: '🏠', label: '레인저 스테이션', z: 10, lz: 12 },
-    water: { icon: '💧', label: '식수·샘', z: 12, lz: 14 },
-    pass: { icon: '⛰', label: '고개', z: 8, lz: 9 },
-    peak: { icon: '▲', label: '봉우리', z: 10, lz: 11 },
-    lake: { icon: '', label: '호수', z: 10, lz: 10 },
-    meadow: { icon: '', label: '초원(메도)', z: 11, lz: 11 },
-    place: { icon: '•', label: '지명', z: 10, lz: 10 },
-    trailhead: { icon: '🚏', label: '트레일헤드', z: 10, lz: 12 },
-    fall: { icon: '💦', label: '폭포', z: 11, lz: 12 }
+    pass: { icon: '⛰', label: '고개', z: 9, lz: 10, prio: 0 },
+    camp: { icon: '⛺', label: '야영지', z: 11, lz: 14, prio: 1 },
+    hut: { icon: '🛖', label: '대피소·산장', z: 12, lz: 14, prio: 2 },
+    ranger: { icon: '🏠', label: '레인저 스테이션', z: 12, lz: 14, prio: 3 },
+    lake: { icon: '', label: '호수', z: 12, lz: 12, near: 14, prio: 4 },
+    place: { icon: '•', label: '지명', z: 12, lz: 12, prio: 5 },
+    peak: { icon: '▲', label: '봉우리', z: 12, lz: 13, near: 14, prio: 6 },
+    trailhead: { icon: '🚏', label: '트레일헤드', z: 12, lz: 14, prio: 7 },
+    meadow: { icon: '', label: '초원(메도)', z: 13, lz: 13, near: 15, prio: 8 },
+    water: { icon: '💧', label: '식수·샘', z: 13, lz: 15, prio: 9 },
+    fall: { icon: '💦', label: '폭포', z: 13, lz: 14, prio: 10 }
   };
   // 도착지 이름을 붙일 때 우선순위 (작을수록 먼저)
   const NAME_RANK = { camp: 0, lake: 1, meadow: 2, pass: 3, hut: 4, ranger: 5, place: 6, trailhead: 7, fall: 8, peak: 9 };
@@ -137,14 +138,32 @@
     const z = map.getZoom(), b = map.getBounds && map.getBounds();
     const inView = (p) => !b || !b.pad || b.pad(0.2).contains([p[0], p[1]]);
     layer = L.layerGroup().addTo(map);
-    let n = 0;
-    list.forEach((p) => {
-      const ty = TYPES[p[2]]; if (!ty) return;
+    // 겹침 줄이기: 화면을 칸으로 나눠, 중요한 것부터 자리를 잡고 겹치는 이름은 숨긴다(아이콘만, 이름만 있는 것은 생략)
+    const taken = new Set(), CW = 22, CH = 16;
+    const cellsOf = (x, y, w) => { const out = []; for (let cx = Math.floor((x - 9) / CW); cx <= Math.floor((x + w) / CW); cx++) for (let cy = Math.floor((y - 8) / CH); cy <= Math.floor((y + 8) / CH); cy++) out.push(cx + ':' + cy); return out; };
+    const free = (cells) => cells.every((c) => !taken.has(c));
+    const cand = list.filter((p) => {
+      const ty = TYPES[p[2]]; if (!ty) return false;
       const isCamp = p[2] === 'camp' || p[2] === 'hut';
-      if (isCamp ? !campsOn : !namesOn) return;
-      if (z < ty.z || n > 600 || !inView(p)) return;
+      if (isCamp ? !campsOn : !namesOn) return false;
+      if (z < ty.z || (ty.near && z < ty.near && p[6] > 1)) return false;
+      return inView(p);
+    }).sort((a, c) => TYPES[a[2]].prio - TYPES[c[2]].prio);
+    let n = 0;
+    cand.forEach((p) => {
+      const ty = TYPES[p[2]];
+      if (n > 400) return;
+      let showName = z >= ty.lz && (p[3] || p[2] === 'camp');
+      const pt = map.latLngToContainerPoint ? map.latLngToContainerPoint([p[0], p[1]]) : null;
+      if (pt && isFinite(pt.x) && isFinite(pt.y)) {
+        const labelW = showName ? Math.min(160, 7 * ((p[3] || ty.label).length + (p[4] != null ? 6 : 0))) : 0;
+        const iconCells = cellsOf(pt.x, pt.y, ty.icon ? 10 : labelW);
+        if (!free(iconCells)) return;               // 아이콘 자리도 없으면 생략
+        const nameCells = showName ? cellsOf(pt.x, pt.y, (ty.icon ? 12 : 0) + labelW) : [];
+        if (showName && !free(nameCells)) { if (!ty.icon) return; showName = false; }
+        (showName ? nameCells : iconCells).forEach((c) => taken.add(c));
+      }
       n++;
-      const showName = z >= ty.lz && (p[3] || p[2] === 'camp');
       const label = (p[3] || ty.label) + (p[4] != null && (p[2] === 'pass' || p[2] === 'peak') ? ' ' + p[4].toLocaleString('ko-KR') + 'm' : '');
       const html = '<div class="poi poi-' + p[2] + '">' + (ty.icon ? '<span class="poi-i">' + ty.icon + '</span>' : '') + (showName || !ty.icon ? '<span class="poi-t">' + esc(label) + '</span>' : '') + '</div>';
       const mk = L.marker([p[0], p[1]], { icon: L.divIcon({ className: 'poi-wrap', html, iconSize: null }), zIndexOffset: isCamp ? 250 : 150, keyboard: false, title: label });

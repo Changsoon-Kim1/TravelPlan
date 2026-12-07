@@ -104,7 +104,7 @@
             const delta = C.daysBetween(t.start_date, start);
             if (delta && S.trip && S.trip.id === t.id && window.TPStages && S.events.some((x) => x.course_id === 'stage')) {
               S.trip = Object.assign({}, S.trip, { start_date: start, end_date: end });
-              await TPStages.shiftFrom('0000-01-01', delta, null);
+              await TPStages.shiftFrom('0000-01-01', delta, null, { noFit: true });
             }
             toast('수정했어요');
             closeModal();
