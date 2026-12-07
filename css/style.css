@@ -374,3 +374,18 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 /* 지도 선·표시를 누를 때 생기는 포커스 상자(크롬) 숨김 */
 .leaflet-container .leaflet-interactive:focus, .leaflet-container svg:focus, .leaflet-marker-icon:focus { outline: none; }
 .leaflet-container .leaflet-interactive { -webkit-tap-highlight-color: transparent; }
+/* 경로 주변 지명 (trailpoi.js) */
+.poi-wrap { background: none; border: 0; }
+.poi { transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.poi-i { font-size: 14px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+.poi-t { font-size: 11px; font-weight: 600; color: #1e293b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+.poi-lake .poi-t { color: #1d4ed8; font-style: italic; }
+.poi-meadow .poi-t { color: #15803d; font-style: italic; }
+.poi-pass .poi-t { color: #7c2d12; font-weight: 700; font-size: 11.5px; }
+.poi-peak .poi-i { font-size: 10px; color: #78350f; }
+.poi-peak .poi-t { color: #78350f; }
+.poi-camp .poi-t { color: #166534; }
+.poi-place .poi-t { font-size: 11.5px; }
+.st-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.st-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.st-legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; }

@@ -36,7 +36,7 @@
     for (let i = 1; i < e.length; i++) { const d = e[i] - ref; if (Math.abs(d) >= 3) { if (d > 0) up += d; ref = e[i]; } upCum.push(up); }
     const t = info.trip, gr = t.guide_route || {};
     const camps = (Array.isArray(t.guide_points) ? t.guide_points : []).filter((p) => p && p[3] === 'camp' && isFinite(p[0]) && isFinite(p[1]));
-    R = { tripId: t.id, pts, cum, e, upCum, hasEle: !!prof, camps, startName: gr.start || '출발점', endName: gr.end || '도착점', total: cum[cum.length - 1] };
+    R = { tripId: t.id, pts, cum, e, upCum, grade: info.grade || pts.map(() => 0), hasEle: !!prof, camps, startName: gr.start || '출발점', endName: gr.end || '도착점', total: cum[cum.length - 1] };
   }
   function nearestIdx(lat, lng, lo, hi) {
     let best = lo, bd = Infinity; const k = Math.cos(lat * Math.PI / 180);
@@ -53,7 +53,9 @@
     const e = R.e; let up = 0, down = 0, ref = e[a], mx = e[a];
     for (let i = a + 1; i <= b; i++) { if (e[i] > mx) mx = e[i]; const d = e[i] - ref; if (Math.abs(d) >= 3) { if (d > 0) up += d; else down -= d; ref = e[i]; } }
     const km = R.cum[b] - R.cum[a];
-    return { km, up, down, max: mx, h: km / pace() + up / 600 };
+    let gmax = 0, steep = 0;
+    for (let i = a + 1; i <= b; i++) { const g = R.grade[i]; if (Math.abs(g) > Math.abs(gmax)) gmax = g; if (Math.abs(g) >= 20) steep += R.cum[i] - R.cum[i - 1]; }
+    return { km, up, down, max: mx, h: km / pace() + up / 600, gmax, steep };
   }
   const effort = (i) => R.cum[i] / pace() + R.upCum[i] / 600;
   function campNear(i, maxKm) {
@@ -65,7 +67,9 @@
     if (i >= R.pts.length - 1) return R.endName;
     if (i === 0) return R.startName;
     const c = campNear(i, SNAP_CAMP_KM);
-    return c ? c[2] : kmTxt(R.cum[i]) + ' km 지점';
+    if (c) return c[2];
+    const o = window.TPTrailPoi && TPTrailPoi.nameNear(R.pts[i], 0.8);
+    return o || kmTxt(R.cum[i]) + ' km 지점';
   }
   const startNameOf = (list, k) => (k > 0 ? list[k - 1].ev.place || nameAt(list[k - 1].b) : R.startName);
 
@@ -235,7 +239,7 @@
     const list = computed(), s = list.find((x) => x.ev.id === id);
     let el = $('#stPick');
     if (!el) { el = document.createElement('div'); el.id = 'stPick'; el.className = 'st-pick'; $('#mapOverlay').appendChild(el); }
-    el.innerHTML = '<span>📍 ' + esc(s ? s.n + '일차 ' : '') + '도착지: 지도에서 경로나 ⛺를 누르세요</span><button type="button" class="btn small" id="stPickX">취소</button>';
+    el.innerHTML = '<span>📍 ' + esc(s ? s.n + '일차 ' : '') + '도착지: 지도에서 경로·⛺·지명을 누르세요</span><button type="button" class="btn small" id="stPickX">취소</button>';
     el.hidden = false;
     $('#stPickX', el).onclick = () => cancelPick();
     if (window.matchMedia('(max-width: 899px)').matches) $('#panel').hidden = true; // 폰에서는 지도를 보이게
@@ -268,20 +272,23 @@
     tips = [];
     if (!R) return;
     if (clickBound !== map) { map.on('click', (e) => { if (pickFor && R) pickAt(e.latlng.lat, e.latlng.lng); }); clickBound = map; }
+    if (!map.getPane('stHalo')) { map.createPane('stHalo'); map.getPane('stHalo').style.zIndex = 390; map.getPane('stHalo').style.pointerEvents = 'none'; }
     layer = L.layerGroup().addTo(map);
     const list = computed();
     list.forEach((s, k) => {
       const on = s.ev.id === sel, pts = R.pts.slice(s.a, s.b + 1).map((p) => [p[0], p[1]]);
       if (pts.length > 1) {
-        L.polyline(pts, { color: '#fff', weight: on ? 10 : 7, opacity: 0.9, interactive: false }).addTo(layer);
-        L.polyline(pts, { color: s.color, weight: on ? 6.5 : 4.5, opacity: 0.95 })
+        // 경로 색은 경사(guide.js). 날짜 구분은 번호 표시와, 고른 날 아래에 깔리는 띠로 한다
+        if (on) L.polyline(pts, { color: s.color, weight: 16, opacity: 0.45, interactive: false, pane: 'stHalo' }).addTo(layer);
+        L.polyline(pts, { color: '#000', weight: 18, opacity: 0, className: 'st-hit' })
           .on('click', (e) => { if (pickFor) return; L.DomEvent.stop(e); openDay(s.ev.id); })
           .bindTooltip(s.n + '일차 · ' + fmtDay(s.ev.day) + ' · ' + kmTxt(R.cum[s.b] - R.cum[s.a]) + 'km', { sticky: true }).addTo(layer);
       }
       const drag = on && canEdit() && !pickFor;
       const icon = L.divIcon({ className: 'gd-pin-wrap', iconSize: null, html: '<div class="gd-pin' + (on ? ' big' : '') + (drag ? ' st-drag' : '') + '" style="--c:' + s.color + '">' + s.n + '</div>' });
       const mk = L.marker(R.pts[s.b].slice(0, 2), { icon, draggable: drag, zIndexOffset: on ? 900 : 700, title: s.n + '일차 도착 · ' + (s.ev.place || '') }).addTo(layer);
-      mk.bindTooltip(s.n + '일차 · ' + esc(s.ev.place || nameAt(s.b)), { permanent: true, direction: 'top', offset: [0, -14], className: 'gd-tip' + (on ? ' big' : '') });
+      const pl = s.ev.place || nameAt(s.b), isCamp = R.camps.some((c) => c[2] === pl) || /camp/i.test(pl);
+      mk.bindTooltip(s.n + '일차 · ' + (isCamp ? '⛺ ' : '') + esc(pl), { permanent: true, direction: 'top', offset: [0, -14], className: 'gd-tip' + (on ? ' big' : '') });
       tips.push({ m: mk, always: on });
       mk.on('click', () => { if (pickFor) { pickAt(mk.getLatLng().lat, mk.getLatLng().lng); return; } openDay(s.ev.id); });
       if (drag) mk.on('dragend', () => { const ll = mk.getLatLng(); const [lo, hi] = rangeOf(computed(), k); if (lo > hi) { draw(); return; } setEnd(s.ev.id, nearestIdx(ll.lat, ll.lng, lo, hi)); });
@@ -295,6 +302,7 @@
           .addTo(campLayer);
       });
     }
+    if (window.TPTrailPoi) TPTrailPoi.redraw();
     const syncTips = () => { const z = map.getZoom(); tips.forEach((t) => { if (t.always || z >= 10) t.m.openTooltip(); else t.m.closeTooltip(); }); };
     if (zoomRef) map.off('zoomend', zoomRef);
     zoomRef = syncTips; map.on('zoomend', syncTips); syncTips();
@@ -321,6 +329,10 @@
     return h;
   }
 
+  function legendHTML() {
+    const st = (window.TPGuide && TPGuide.GRADE_STEPS) || [];
+    return '<div class="st-legend">경사 ' + st.slice().reverse().map((x) => '<span><i style="background:' + x[1] + '"></i>' + x[2] + '</span>').join('') + '</div>';
+  }
   // ---------- 패널 ----------
   function head(code, title, color) {
     return '<div class="panel-head" id="stPanel" style="border-top-color:' + color + '"><button class="close" id="panelClose" aria-label="닫기">✕</button>' +
@@ -362,7 +374,7 @@
       '<div><small>계획한 거리</small><b>' + kmTxt(R.cum[lastB]) + ' km</b></div>' +
       '<div><small>남은 거리</small><b>' + (remain > 0.05 ? kmTxt(remain) + ' km' : '없음 ✓') + '</b></div>' +
       '<div><small>예상 시간 기준</small><b>' + pace() + 'km/시 + 600m/시간</b> <button type="button" class="lnkbtn" data-st="pace">바꾸기</button></div></div>';
-    h += profileSVG(0, R.pts.length - 1, list.map((s) => ({ i: s.b, color: s.color })), null);
+    h += profileSVG(0, R.pts.length - 1, list.map((s) => ({ i: s.b, color: s.color })), null) + legendHTML();
     if (ed) h += '<div class="st-actions"><button type="button" class="btn small primary" data-st="add">＋ 다음 날 추가</button>' +
       '<button type="button" class="btn small" data-st="auto">⚡ 자동으로 나누기</button>' +
       (R.camps.length ? '<button type="button" class="btn small" data-st="camps">⛺ 야영지 ' + R.camps.length + '곳으로 ' + (R.camps.length + 1) + '일 계획</button>' : '') + '</div>';
@@ -396,9 +408,10 @@
       '<div><small>예상 걷는 시간</small><b>' + hTxt(st.h) + '</b></div>' +
       (R.hasEle ? '<div><small>오르막 / 내리막</small><b>↑' + mTxt(st.up) + ' / ↓' + mTxt(st.down) + ' m</b></div><div><small>최고 고도</small><b>' + mTxt(st.max) + ' m</b></div>' : '') +
       '<div><small>위치 (출발점에서)</small><b>' + kmTxt(R.cum[s.a]) + ' → ' + kmTxt(R.cum[s.b]) + ' km</b></div>' +
-      '<div><small>도착지 고도</small><b>' + (R.hasEle ? mTxt(R.e[s.b]) + ' m' : '-') + '</b></div></div>';
+      '<div><small>도착지 고도</small><b>' + (R.hasEle ? mTxt(R.e[s.b]) + ' m' : '-') + '</b></div>' +
+      (R.hasEle ? '<div><small>가장 가파른 곳</small><b>' + (st.gmax > 0 ? '+' : '') + st.gmax.toFixed(0) + '%</b></div><div><small>급경사(20%↑) 구간</small><b>' + kmTxt(st.steep) + ' km</b></div>' : '') + '</div>';
     const sun = sunText(p[0], p[1], s.ev.day); if (sun) h += '<p class="sm">🌅 도착지 ' + esc(sun) + '</p>';
-    h += profileSVG(s.a, s.b, [], null);
+    h += profileSVG(s.a, s.b, [], null) + legendHTML();
     if (s.ev.note) h += '<p class="sm">📝 ' + esc(s.ev.note) + '</p>';
     h += '</section>';
     if (ed) {
@@ -442,8 +455,12 @@
     if (!R) { if (bar.dataset.st) { bar.hidden = true; bar.innerHTML = ''; delete bar.dataset.st; } return; }
     const n = stageEvents().length;
     bar.dataset.st = '1'; bar.hidden = false;
+    const ps = window.TPTrailPoi ? TPTrailPoi.status() : { state: 'off', count: 0, camps: 0, namesOn: false };
+    const campN = R.camps.length + ps.camps;
+    const nameTxt = ps.state === 'loading' ? '🏷 지명 불러오는 중…' : ps.state === 'error' ? '🏷 지명 다시 받기' : '🏷 지명' + (ps.count ? ' ' + ps.count : '');
     bar.innerHTML = '<button type="button" data-stb="list">📅 일자별 계획' + (n ? ' · ' + n + '일' : '') + '</button>' +
-      (R.camps.length ? '<button type="button" data-stb="camps" class="' + (campsOn ? 'on' : '') + '">⛺ 야영지 ' + R.camps.length + '</button>' : '');
+      '<button type="button" data-stb="camps" class="' + (campsOn ? 'on' : '') + '">⛺ 야영지' + (campN ? ' ' + campN : '') + '</button>' +
+      '<button type="button" data-stb="names" class="' + (ps.namesOn && ps.state === 'ready' ? 'on' : '') + '">' + nameTxt + '</button>';
   }
 
   window.TPStages = {
@@ -454,11 +471,14 @@
         routeKey = key; sel = null; cancelPick();
         if (info) setRoute(info); else R = null;
         if (current && $('#stPanel')) { $('#panel').hidden = true; } current = null;
+        if (window.TPTrailPoi) TPTrailPoi.setRoute(R, key, renderBar);
       }
       renderBar(); draw();
     },
     refresh() { if (!R) return; renderBar(); draw(); rerenderPanel(); },
     cancelPick,
+    picking: () => !!pickFor,
+    pickAt,
     openList
   };
 
@@ -467,7 +487,8 @@
     if (bar) bar.addEventListener('click', (e) => {
       const b = e.target.closest('[data-stb]'); if (!b || !R) return;
       if (b.dataset.stb === 'list') openList();
-      else if (b.dataset.stb === 'camps') { campsOn = !campsOn; b.classList.toggle('on', campsOn); draw(); }
+      else if (b.dataset.stb === 'camps') { campsOn = !campsOn; b.classList.toggle('on', campsOn); if (window.TPTrailPoi) TPTrailPoi.toggleCamps(campsOn); draw(); }
+      else if (b.dataset.stb === 'names' && window.TPTrailPoi) TPTrailPoi.toggleNames();
     });
   });
 })();

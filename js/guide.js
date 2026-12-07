@@ -4,7 +4,7 @@
   'use strict';
   const { $, $$, esc, links } = TPUtil;
   let layer = null, guide = null, tips = [], syncTipsRef = function () {};
-  let route = null, routeKey = '', routeSrc = '', cum = [], hubIdx = {}, gpts = [], ptsLayer = null, ptsOn = false;
+  let route = null, grade = null, routeKey = '', routeSrc = '', cum = [], hubIdx = {}, gpts = [], ptsLayer = null, ptsOn = false;
   // 구글 폴리라인 방식(위도·경도·고도 3개 값)으로 압축된 실제 경로를 푼다
   function decodeRoute(enc) {
     const out = []; let i = 0, a = 0, b = 0, c = 0;
@@ -235,13 +235,32 @@
   }
 
   // 안내(guide)가 없는 여행에 전체 경로 GPX만 있을 때: 경로선과 출발·도착 표시만 그린다 (예: John Muir Trail)
+  // 경사 색 (GPX Tracker와 같은 기준): 앞뒤 100m 지점의 고도차 ÷ 거리
+  const GRADE_STEPS = [[30, '#000000', '30% 이상'], [20, '#7f1d1d', '20~30%'], [10, '#f97316', '10~20%'], [0, '#3b82f6', '10% 미만']];
+  const gradeColor = (g) => { const a = Math.abs(g); for (const s of GRADE_STEPS) if (a >= s[0]) return s[1]; return GRADE_STEPS[3][1]; };
+  function grades(r, c) {
+    const n = r.length, out = new Array(n).fill(0); let pa = 0, fb = 0;
+    for (let i = 0; i < n; i++) {
+      while (pa + 1 <= i && c[i] - c[pa + 1] >= 0.1) pa++;
+      const past = c[i] - c[pa] >= 0.1 ? pa : i;
+      if (fb < i) fb = i;
+      while (fb < n - 1 && c[fb] - c[i] < 0.1) fb++;
+      const fut = c[fb] - c[i] >= 0.1 ? fb : i;
+      const d = (c[fut] - c[past]) * 1000, e0 = r[past][2], e1 = r[fut][2];
+      out[i] = d > 0 && isFinite(e0) && isFinite(e1) ? (e1 - e0) / d * 100 : 0;
+    }
+    return out;
+  }
   function drawPlain(map, fit) {
     const pts = route.map((p) => [p[0], p[1]]);
-    let km = 0; for (let i = 1; i < route.length; i++) km += TPCore.haversineKm(route[i - 1], route[i]);
-    const src = routeSrc ? ' · ' + routeSrc : '';
     layer = L.layerGroup().addTo(map);
-    L.polyline(pts, { color: '#fff', weight: 7, opacity: 0.85 }).addTo(layer);
-    L.polyline(pts, { color: '#c2410c', weight: 4, opacity: 0.95 }).bindTooltip('전체 경로 약 ' + Math.round(km) + 'km' + esc(src), { sticky: true }).addTo(layer);
+    L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(layer);
+    const g = grade || [];
+    let run = [pts[0]], col = gradeColor(g[0] || 0);
+    for (let i = 1; i < pts.length; i++) {
+      const c = gradeColor(g[i] || 0); run.push(pts[i]);
+      if (c !== col || i === pts.length - 1) { L.polyline(run, { color: col, weight: 4.5, opacity: 1, interactive: false }).addTo(layer); run = [pts[i]]; col = c; }
+    }
     [[pts[0], '🚩', '출발'], [pts[pts.length - 1], '🏁', '도착']].forEach((x) => {
       L.marker(x[0], { icon: L.divIcon({ className: 'gd-pin-wrap', iconSize: null, html: '<div class="gd-pin big" style="--c:#c2410c">' + x[1] + '</div>' }), zIndexOffset: 600, title: x[2] })
         .bindTooltip(x[2], { direction: 'top', offset: [0, -12], className: 'gd-tip big' }).addTo(layer);
@@ -249,6 +268,7 @@
     tips = [];
     if (fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], animate: false });
   }
+
 
   window.TPGuide = {
     // 여행이 바뀔 때 호출. fit=true 면 지도를 길 전체에 맞춘다
@@ -263,7 +283,8 @@
       if (changed) {
         route = null; gpts = (g && Array.isArray(trip.guide_points)) ? trip.guide_points : [];
         if (rk) { try { route = decodeRoute(enc); if (g) indexRoute(); } catch (e) { route = null; } }
-        if (route && !g) { cum = [0]; for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + TPCore.haversineKm(route[i - 1], route[i])); }
+        grade = null;
+        if (route && !g) { cum = [0]; for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + TPCore.haversineKm(route[i - 1], route[i])); grade = grades(route, cum); }
       }
       const bar = $('#guideBar');
       if (bar) {
@@ -273,9 +294,10 @@
           guide.sections.map((s) => '<button type="button" data-sec="' + s.id + '"><span class="dot" style="background:' + s.color + '"></span>' + esc(s.name) + '</button>').join('') : '';
       }
       if (changed || fit) draw(!!fit);
-      if (window.TPStages) TPStages.onTrip(trip, !guide && route ? { pts: route, cum, trip } : null);
+      if (window.TPStages) TPStages.onTrip(trip, !guide && route ? { pts: route, cum, grade, trip } : null);
     },
     active: () => !!guide,
+    GRADE_STEPS, gradeColor,
     openOverview() { if (guide) show(overviewHTML()); },
     openSection(id, fly) {
       const s = guide && sectionOf(id); if (!s) return;
