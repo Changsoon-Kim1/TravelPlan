@@ -11,7 +11,7 @@
   // z: 이 축척부터 표시, lz: 이 축척부터 이름도 표시
   // z: 이 레벨부터 표시, lz: 이 레벨부터 이름도 표시, near: 이 레벨 아래에서는 경로 1km 안만 (prio 작을수록 먼저 자리 차지)
   const TYPES = {
-    pass: { icon: '⛰', label: '고개', z: 0, lz: 12, prio: 0 },
+    pass: { icon: '⛰', label: '고개', z: 13, lz: 13, prio: 0 },
     camp: { icon: '⛺', label: '야영지', z: 11, lz: 12, prio: 1 },
     hut: { icon: '🛖', label: '대피소·산장', z: 12, lz: 12, prio: 2 },
     ranger: { icon: '🏠', label: '레인저 스테이션', z: 12, lz: 12, prio: 3 },
@@ -146,6 +146,7 @@
       const ty = TYPES[p[2]]; if (!ty) return false;
       const isCamp = p[2] === 'camp' || p[2] === 'hut';
       if (isCamp ? !campsOn : !namesOn) return false;
+      if (p[2] === 'pass' && p[6] <= 1) return inView(p);   // 지나가는 고개는 항상
       if (z < ty.z || (ty.near && z < ty.near && p[6] > 1)) return false;
       return inView(p);
     }).sort((a, c) => TYPES[a[2]].prio - TYPES[c[2]].prio);
@@ -153,12 +154,13 @@
     cand.forEach((p) => {
       const ty = TYPES[p[2]], isCamp = p[2] === 'camp' || p[2] === 'hut';
       if (n > 400) return;
-      let showName = z >= ty.lz && (p[3] || p[2] === 'camp');
+      const onPass = p[2] === 'pass' && p[6] <= 1;   // 경로가 지나가는 고개
+      let showName = (onPass || z >= ty.lz) && (p[3] || p[2] === 'camp');
       const pt = map.latLngToContainerPoint ? map.latLngToContainerPoint([p[0], p[1]]) : null;
       if (pt && isFinite(pt.x) && isFinite(pt.y)) {
         const labelW = showName ? Math.min(160, 7 * ((p[3] || ty.label).length + (p[4] != null ? 6 : 0))) : 0;
         const iconCells = cellsOf(pt.x, pt.y, ty.icon ? 10 : labelW);
-        const always = p[2] === 'pass' && !showName; // 고개 아이콘은 항상(겹침 무시), 이름은 12부터 겹침 규칙 적용
+        const always = onPass;                       // 지나가는 고개는 겹침 무시
         if (!always && !free(iconCells)) return;    // 아이콘 자리도 없으면 생략
         const nameCells = showName ? cellsOf(pt.x, pt.y, (ty.icon ? 12 : 0) + labelW) : [];
         if (showName && !always && !free(nameCells)) { if (!ty.icon) return; showName = false; }
