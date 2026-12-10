@@ -93,7 +93,7 @@
   }
   function normExpense(x) {
     return { id: x.id, event_id: x.event_id || null, day: x.day || null, title: x.title, amount: Number(x.amount) || 0,
-      currency: x.currency || 'KRW', status: x.status === 'plan' ? 'plan' : 'paid', category: x.category || 'other', note: x.note || '', created_by: x.created_by || 'owner' };
+      currency: x.currency || 'KRW', status: x.status === 'plan' ? 'plan' : 'paid', category: x.category || 'other', note: x.note || '', paid_by: x.paid_by || null, split: Array.isArray(x.split) ? x.split : null, created_by: x.created_by || 'owner' };
   }
   function eventPayload(ev) {
     return {
@@ -281,7 +281,7 @@
     },
     async saveExpense(x) {
       const body = { event_id: x.event_id || null, day: x.day || null, title: x.title, amount: x.amount, currency: x.currency || 'KRW',
-        status: x.status === 'plan' ? 'plan' : 'paid', category: x.category || 'other', note: x.note || null };
+        status: x.status === 'plan' ? 'plan' : 'paid', category: x.category || 'other', note: x.note || null, paid_by: x.paid_by || null, split: Array.isArray(x.split) && x.split.length ? x.split : null };
       if (mode === 'guest') return normExpense(await rpc('shared_expense_save', { p_token: shareToken, p_exp: Object.assign({ id: x.id || null }, body) }));
       if (x.id) {
         const rows = await rest('trip_expenses?id=eq.' + encodeURIComponent(x.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body });

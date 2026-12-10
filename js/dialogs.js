@@ -55,7 +55,8 @@
       (window.TPExpenses ? '<div class="lbl">💰 비용 <small class="muted">(비워 두면 안 적어요)</small></div><div id="fXpList"></div>' +
         '<div class="xp-quick"><input id="fXpAmt" type="number" inputmode="decimal" min="0" step="any" placeholder="금액">' +
         '<select id="fXpCur">' + TPExpenses.CURS.map((c) => '<option' + (c === TPExpenses.defaultCur() ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>' +
-        '<div class="seg"><button type="button" data-fxst="plan" class="on">예상</button><button type="button" data-fxst="paid">실제</button></div></div>' : '') +
+        '<div class="seg"><button type="button" data-fxst="plan" class="on">예상</button><button type="button" data-fxst="paid">실제</button></div></div>' +
+        (TPExpenses.members().length >= 2 ? '<div class="xp-cats xp-payer"><small class="muted">낸 사람</small>' + TPExpenses.members().map((n) => '<button type="button" data-fxpay="' + esc(n) + '" class="' + (n === TPExpenses.lastPayer() ? 'on' : '') + '">👤 ' + esc(n) + '</button>').join('') + '</div>' : '') : '') +
       (window.TPPhotos ? '<div class="lbl">사진 <small class="muted">(이 기기에만 저장, 서버·공유 링크에는 안 올라가요)</small></div><div id="fPhotos"></div>' +
         '<label class="btn small ph-add">📷 사진 추가<input type="file" id="fPhotoIn" accept="image/*" multiple hidden></label>' : '') +
       '<p class="form-err" id="fErr" role="alert" hidden></p>' +
@@ -69,6 +70,7 @@
       const xs = editing ? TPExpenses.forEvent(editing.id) : [];
       f('fXpList').innerHTML = xs.length ? '<p class="sm xp-had">' + xs.map((x) => esc(x.title) + ' <b>' + esc(TPExpenses.fmt(x.amount, x.currency)) + '</b>' + (x.status === 'plan' ? ' <small class="muted">예상</small>' : '')).join(' · ') +
         '<br><small class="muted">적어 둔 비용은 일정 목록의 💰 버튼에서 고쳐요. 아래에 넣으면 비용이 하나 더 붙어요.</small></p>' : '';
+      $$('[data-fxpay]', m).forEach((b) => b.addEventListener('click', () => { $$('[data-fxpay]', m).forEach((y) => y.classList.toggle('on', y === b)); }));
       $$('[data-fxst]', m).forEach((b) => b.addEventListener('click', () => { xpStatus = b.dataset.fxst; $$('[data-fxst]', m).forEach((y) => y.classList.toggle('on', y === b)); }));
     }
     // 사진: 고른 사진은 저장할 때 이 기기에 붙인다
@@ -172,8 +174,9 @@
         if (xpAmt != null && window.TPExpenses) {
           try {
             const x = await TPData.saveExpense({ event_id: saved.id, day: saved.day, title: saved.title, amount: xpAmt, currency: f('fXpCur').value,
-              status: xpStatus, category: TPExpenses.catOfKind(saved.kind), note: '' });
+              status: xpStatus, category: TPExpenses.catOfKind(saved.kind), note: '', paid_by: ($('[data-fxpay].on', m) || {}).dataset ? $('[data-fxpay].on', m).dataset.fxpay : null });
             S.expenses.push(x); TPExpenses.rememberCur(x.currency);
+            if (x.paid_by) try { localStorage.setItem('tp_payer:' + S.trip.id, x.paid_by); } catch (le) { /* 무시 */ }
           } catch (xe) { toast('일정은 저장했지만 비용을 적지 못했어요: ' + (xe.message || xe), 'err'); }
         }
         if (pending.length && window.TPPhotos) {

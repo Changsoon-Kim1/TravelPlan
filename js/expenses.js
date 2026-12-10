@@ -39,6 +39,84 @@
     return last ? last.currency : 'KRW';
   }
 
+  // ---------- 함께 가는 사람·정산 ----------
+  const members = () => { const m = st().trip && st().trip.members; return Array.isArray(m) ? m.filter((x) => typeof x === 'string' && x) : []; };
+  function lastPayer() {
+    const ms = members(); let v = null;
+    try { v = localStorage.getItem('tp_payer:' + st().trip.id); } catch (e) { /* 없음 */ }
+    return ms.indexOf(v) >= 0 ? v : ms[0] || null;
+  }
+  const shareOf = (x) => { const ms = members(); const sp = Array.isArray(x.split) ? x.split.filter((n) => ms.indexOf(n) >= 0) : []; return sp.length ? sp : ms; };
+  // 통화별로: 사람마다 낸 돈·자기 몫·차액, 그리고 누가 누구에게 얼마
+  function settle(items) {
+    const ms = members(), out = {}, unknown = [];
+    items.filter((x) => x.status !== 'plan').forEach((x) => {
+      if (!x.paid_by || ms.indexOf(x.paid_by) < 0) { unknown.push(x); return; }
+      const c = out[x.currency] = out[x.currency] || { paid: {}, owe: {} };
+      const amt = Number(x.amount) || 0, sh = shareOf(x);
+      c.paid[x.paid_by] = (c.paid[x.paid_by] || 0) + amt;
+      sh.forEach((n) => { c.owe[n] = (c.owe[n] || 0) + amt / sh.length; });
+    });
+    Object.keys(out).forEach((cur) => {
+      const c = out[cur], bal = ms.map((n) => ({ n, v: (c.paid[n] || 0) - (c.owe[n] || 0) }));
+      const eps = cur === 'KRW' ? 0.5 : 0.005, cred = bal.filter((b) => b.v > eps).sort((a, b) => b.v - a.v), debt = bal.filter((b) => b.v < -eps).sort((a, b) => a.v - b.v);
+      c.bal = bal; c.moves = [];
+      let i = 0, j = 0;
+      while (i < debt.length && j < cred.length) {
+        const m = Math.min(-debt[i].v, cred[j].v);
+        c.moves.push({ from: debt[i].n, to: cred[j].n, amt: m });
+        debt[i].v += m; cred[j].v -= m;
+        if (-debt[i].v <= eps) i++; if (cred[j].v <= eps) j++;
+      }
+    });
+    return { cur: out, unknown };
+  }
+  function settleHTML(all) {
+    const ms = members(); if (ms.length < 2) return '';
+    const r = settle(all), curs = Object.keys(r.cur);
+    let h = '<section class="xp-settle"><h3>👥 정산 <small class="muted">(실제 지출만)</small></h3>';
+    if (!curs.length) h += '<p class="muted sm">아직 정산할 실제 지출이 없어요. 비용마다 "누가 냈나요"를 고르면 여기서 나눠 계산해요.</p>';
+    curs.forEach((cur) => {
+      const c = r.cur[cur];
+      h += '<table class="xp-st-t"><tr><th></th><th>낸 돈</th><th>자기 몫</th><th>차액</th></tr>' + ms.map((n) => {
+        const b = (c.paid[n] || 0) - (c.owe[n] || 0);
+        return '<tr><td><b>' + esc(n) + '</b></td><td>' + esc(fmt(c.paid[n] || 0, cur)) + '</td><td>' + esc(fmt(c.owe[n] || 0, cur)) + '</td><td class="' + (b > 0.5 ? 'plus' : b < -0.5 ? 'minus' : '') + '">' + (b > 0 ? '+' : b < 0 ? '−' : '') + esc(fmt(Math.abs(b), cur)) + '</td></tr>';
+      }).join('') + '</table>';
+      h += c.moves.length ? '<p class="xp-move">' + c.moves.map((m) => '💸 <b>' + esc(m.from) + '</b> → <b>' + esc(m.to) + '</b> ' + esc(fmt(cur === 'KRW' ? Math.round(m.amt) : Math.round(m.amt * 100) / 100, cur))).join('<br>') + '</p>' : '<p class="xp-move">✅ 정산할 돈이 없어요</p>';
+    });
+    if (r.unknown.length) h += '<p class="muted sm">⚠ 누가 냈는지 안 고른 실제 지출 ' + r.unknown.length + '건(' + esc(fmtSums(totals(r.unknown).all)) + ')은 정산에서 빠졌어요.</p>';
+    const plan = all.filter((x) => x.status === 'plan');
+    if (plan.length) h += '<p class="muted sm">예상 비용 ' + esc(fmtSums(totals(plan).all)) + '은 정산에 넣지 않아요. 쓰고 나면 "실제 지출"로 바꿔 주세요.</p>';
+    return h + '</section>';
+  }
+  function byPayerHTML(all) {
+    const ms = members(); if (ms.length < 2) return '';
+    return '<div class="xp-cat-sum">' + ms.map((n) => '<span>👤 ' + esc(n) + ' <b>' + esc(fmtSums(totals(all.filter((x) => x.paid_by === n)).all)) + '</b></span>').join('') + '</div>';
+  }
+  async function editMembers() {
+    const ms = members();
+    const v = prompt('함께 가는 사람 이름을 쉼표로 적어 주세요 (예: 창순, 민수)\n이름을 바꾸면 순서대로 기존 비용의 "낸 사람"도 바뀌어요.', ms.join(', '));
+    if (v == null) return;
+    const nm = Array.from(new Set(v.split(/[,，]/).map((x) => x.trim().slice(0, 40)).filter(Boolean))).slice(0, 20);
+    try {
+      await TPData.updateTrip({ members: nm.length ? nm : null });
+      S.trip = TPData.trip();
+      // 같은 자리의 이름이 바뀌었으면 비용의 낸 사람·몫도 바꾼다
+      const ren = {}; ms.forEach((o, i) => { if (nm[i] && nm[i] !== o && nm.indexOf(o) < 0) ren[o] = nm[i]; });
+      if (Object.keys(ren).length) {
+        for (const x of list()) {
+          const np = ren[x.paid_by] || x.paid_by, ns = Array.isArray(x.split) ? x.split.map((n) => ren[n] || n) : x.split;
+          if (np !== x.paid_by || JSON.stringify(ns) !== JSON.stringify(x.split)) {
+            const sv = await TPData.saveExpense(Object.assign({}, x, { paid_by: np, split: ns }));
+            Object.assign(x, sv);
+          }
+        }
+      }
+      App.afterEventsChanged(); toast('함께 가는 사람: ' + (nm.join(', ') || '없음'));
+    } catch (e) { toast(e.message || '저장하지 못했어요', 'err'); }
+    open();
+  }
+
   // ---------- 계산 (달력·리포트에서 씀) ----------
   function forEvent(id) { return list().filter((x) => x.event_id === id); }
   function loose(iso) { return list().filter((x) => !evOf(x) && dayOf(x) === iso); }
@@ -72,6 +150,8 @@
       '<div class="two"><label>금액<input id="xAmt" type="number" inputmode="decimal" min="0" step="any" value="' + esc(d.amount === '' ? '' : String(d.amount)) + '" placeholder="0"></label>' +
       '<label>통화<select id="xCur">' + curs.map((c) => '<option' + (c === d.currency ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label></div>' +
       '<div class="xp-cats">' + Object.keys(CATS).map((k) => '<button type="button" data-xcat="' + k + '" class="' + (k === d.category ? 'on' : '') + '">' + CATS[k][0] + ' ' + CATS[k][1] + '</button>').join('') + '</div>' +
+      (members().length >= 2 ? '<div class="lbl">누가 냈나요</div><div class="xp-cats xp-payer">' + members().map((n) => '<button type="button" data-xpay="' + esc(n) + '" class="' + (n === (x ? x.paid_by : lastPayer()) ? 'on' : '') + '">👤 ' + esc(n) + '</button>').join('') + '</div>' +
+        '<div class="lbl">누구 몫인가요 <small class="muted">(나눠 낼 사람)</small></div><div class="xp-cats xp-split">' + members().map((n) => '<button type="button" data-xsp="' + esc(n) + '" class="' + (shareOf(d).indexOf(n) >= 0 ? 'on' : '') + '">' + esc(n) + '</button>').join('') + '</div>' : '') +
       '<label>일정 <small class="muted">(연결하면 그 일정 아래에 보여요)</small><select id="xEv">' + evOpts + '</select></label>' +
       '<label>날짜 <small class="muted">(일정 없이 적을 때. 비우면 "날짜 없음")</small><input type="date" id="xDay" value="' + esc(d.day || '') + '"></label>' +
       '<label>메모<textarea id="xNote" rows="2" maxlength="2000">' + esc(d.note || '') + '</textarea></label>' +
@@ -82,6 +162,9 @@
     let status = d.status === 'plan' ? 'plan' : 'paid', cat = d.category in CATS ? d.category : 'other';
     $$('[data-xst]', m).forEach((b) => b.addEventListener('click', () => { status = b.dataset.xst; $$('[data-xst]', m).forEach((y) => y.classList.toggle('on', y === b)); }));
     $$('[data-xcat]', m).forEach((b) => b.addEventListener('click', () => { cat = b.dataset.xcat; $$('[data-xcat]', m).forEach((y) => y.classList.toggle('on', y === b)); }));
+    let payer = x ? x.paid_by : lastPayer();
+    $$('[data-xpay]', m).forEach((b) => b.addEventListener('click', () => { payer = b.dataset.xpay; $$('[data-xpay]', m).forEach((y) => y.classList.toggle('on', y.dataset.xpay === payer)); }));
+    $$('[data-xsp]', m).forEach((b) => b.addEventListener('click', () => { b.classList.toggle('on'); }));
     f('xEv').addEventListener('change', () => {
       const e = events().find((y) => y.id === f('xEv').value); if (!e) return;
       f('xDay').value = e.day;
@@ -96,8 +179,14 @@
       const amt = Number(String(f('xAmt').value).replace(/,/g, ''));
       const item = {
         id: x ? x.id : null, event_id: f('xEv').value || null, day: f('xDay').value || null,
-        title: f('xTitle').value.trim(), amount: amt, currency: f('xCur').value, status, category: cat, note: f('xNote').value.trim()
+        title: f('xTitle').value.trim(), amount: amt, currency: f('xCur').value, status, category: cat, note: f('xNote').value.trim(),
+        paid_by: members().length >= 2 ? payer : (x ? x.paid_by : null), split: x ? x.split : null
       };
+      if (members().length >= 2) {
+        const sp = $$('[data-xsp].on', m).map((b) => b.dataset.xsp);
+        if (!sp.length) return err('누구 몫인지 한 사람 이상 골라 주세요.');
+        item.split = sp.length === members().length ? null : sp;
+      }
       if (!item.title) return err('내용을 입력해 주세요.');
       if (!isFinite(amt) || amt < 0 || f('xAmt').value === '') return err('금액을 숫자로 입력해 주세요.');
       err('');
@@ -106,7 +195,7 @@
         const saved = await TPData.saveExpense(item);
         const arr = list(), i = arr.findIndex((y) => y.id === saved.id);
         if (i >= 0) arr[i] = saved; else arr.push(saved);
-        try { localStorage.setItem('tp_cur:' + st().trip.id, saved.currency); } catch (e2) { /* 무시 */ }
+        try { localStorage.setItem('tp_cur:' + st().trip.id, saved.currency); if (saved.paid_by) localStorage.setItem('tp_payer:' + st().trip.id, saved.paid_by); } catch (e2) { /* 무시 */ }
         closeModal(); App.afterEventsChanged();
         toast(x ? '비용을 고쳤어요' : '비용을 적었어요 (' + fmt(saved.amount, saved.currency) + ')');
         if (after) after();
@@ -142,8 +231,10 @@
   function itemsHTML(items, showEv) {
     return '<ul class="xp-list">' + items.map((x) => {
       const c = CATS[x.category] || CATS.other, e = showEv ? evOf(x) : null;
+      const who = members().length >= 2 ? (x.paid_by ? '👤 ' + x.paid_by + ' 냄' + (Array.isArray(x.split) && x.split.length && x.split.length < members().length ? ' (' + x.split.join('·') + ' 몫)' : '') : '👤 낸 사람 미정') : '';
+      const sub = [who, e ? '🗓 ' + e.title : '', (x.note || '').split('\n')[0].slice(0, 40)].filter(Boolean).join(' · ');
       return '<li><button type="button" data-xid="' + esc(x.id) + '"><span class="xp-i">' + c[0] + '</span><span class="xp-n"><b>' + esc(x.title) + '</b>' +
-        (e || x.note ? '<small>' + (e ? '🗓 ' + esc(e.title) : '') + (e && x.note ? ' · ' : '') + esc((x.note || '').split('\n')[0].slice(0, 40)) + '</small>' : '') + '</span>' +
+        (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
         '<span class="xp-a' + (x.status === 'plan' ? ' plan' : '') + '">' + esc(fmt(x.amount, x.currency)) + (x.status === 'plan' ? '<small>예상</small>' : '') + '</span></button></li>';
     }).join('') + '</ul>';
   }
@@ -162,8 +253,11 @@
     const byCat = {}; all.forEach((x) => { const k = x.category in CATS ? x.category : 'other'; byCat[k] = add(byCat[k] || {}, x); });
     const days = {}; all.forEach((x) => { const k = dayOf(x) || ''; (days[k] = days[k] || []).push(x); });
     const keys = Object.keys(days).sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
-    let h = '<h2>💰 여행 경비 · ' + esc(trip.title) + '</h2>' + totalHTML(t);
+    let h = '<h2>💰 여행 경비 · ' + esc(trip.title) + '</h2>' +
+      '<div class="xp-mem">👥 ' + (members().length ? members().map(esc).join(', ') : '<span class="muted">혼자 (함께 가는 사람을 넣으면 정산해 줘요)</span>') +
+      (TPData.isOwner() ? ' <button type="button" class="btn small" id="xMem">사람 편집</button>' : '') + '</div>' + totalHTML(t);
     if (all.length) {
+      h += settleHTML(all) + byPayerHTML(all);
       h += '<div class="xp-cat-sum">' + Object.keys(CATS).filter((k) => byCat[k]).map((k) => '<span>' + CATS[k][0] + ' ' + CATS[k][1] + ' <b>' + esc(fmtSums(byCat[k])) + '</b></span>').join('') + '</div>';
       keys.forEach((k) => {
         const items = days[k].sort((a, b) => { const ea = evOf(a), eb = evOf(b); return C.compareEvents(ea || { day: k, start_time: null, title: '' }, eb || { day: k, start_time: null, title: '' }); });
@@ -180,5 +274,5 @@
 
   const catOfKind = (k) => KIND_CAT[k] || 'other';
   function rememberCur(c) { try { localStorage.setItem('tp_cur:' + st().trip.id, c); } catch (e) { /* 무시 */ } }
-  window.TPExpenses = { CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
+  window.TPExpenses = { members, lastPayer, settle, CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
 })();
