@@ -112,6 +112,7 @@ window.App = (function () {
     if (!$('#reportRoot').hidden) { TPReport.close(); return true; }
     if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
     if (!$('#placeResults').hidden) { $('#placeResults').hidden = true; return true; }
+    if (window.TPPhotos && TPPhotos._close) { TPPhotos._close(); return true; }
     if (closeSearch(true)) return true;
     if (TPMap.collapseLayers && TPMap.collapseLayers()) return true;
     const lf = TPMap.leaflet && TPMap.leaflet();
@@ -284,10 +285,12 @@ window.App = (function () {
     $('#map').setAttribute('aria-label', olle ? '제주도 올레길 지도' : '여행 지도');
   }
 
+  let photoTrip = null;
   function applyData(data, keepUI) {
     if (!data.trip) { applyEmpty(); return; }
     S.trip = data.trip; S.events = data.events.slice().sort(C.compareEvents); S.routes = data.routes || {}; S.places = data.places || []; S.expenses = data.expenses || [];
     S.extras = data.extras || [];
+    if (window.TPPhotos && photoTrip !== S.trip.id) { photoTrip = S.trip.id; TPPhotos.load(photoTrip).then(() => { TPCalendar.render(); }); }
     applyCourses();
     TPMap.setMode(S.trip.mode);
     TPPlaces.setRegion(S.trip);

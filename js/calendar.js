@@ -87,6 +87,7 @@
     if (course) h += '<div class="muted sm">' + course.distance.toFixed(1) + 'km · ' + esc(course.timeText) + (course.difficulty ? ' · 난이도 ' + esc(course.difficulty) : '') + '</div>';
     if (ev.place) h += '<div class="muted sm">📍 ' + esc(ev.place) + '</div>';
     if (ev.note) h += '<div class="muted sm">' + TPUtil.noteHTML(ev.note) + '</div>';
+    if (window.TPPhotos && (!multi || iso === ev.day)) h += TPPhotos.stripHTML(ev.id);
     if (window.TPExpenses && (!multi || iso === ev.day)) { const xs = TPExpenses.forEvent(ev.id); if (xs.length) h += '<button type="button" class="xp-link" data-xev="' + esc(ev.id) + '">' + TPExpenses.badgeHTML(xs) + '</button>'; }
     h += '</div><div class="row-actions">';
     if (course) h += '<button class="icon-btn" data-course="' + esc(course.id) + '" title="지도에서 코스 보기">🗺</button>';
@@ -161,6 +162,7 @@
       else if (d.mjump) { S.calMonth = monthOf(d.mjump); S.selectedDay = d.mjump; render(); }
       else if (d.cmode) { S.calMode = d.cmode; render(); }
       else if (d.report) { TPReport.open(); }
+      else if (d.ph) { TPPhotos.view(d.phev, d.ph, render); }
       else if (d.xpall) { TPExpenses.open(); }
       else if (d.xev) { TPExpenses.openForEvent(d.xev); }
       else if (d.xid) { const x = (S.expenses || []).find((y) => y.id === d.xid); if (x) TPExpenses.openEditor({ expense: x }); }

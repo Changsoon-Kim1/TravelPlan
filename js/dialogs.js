@@ -52,11 +52,21 @@
       '<div class="two"><label>시작<input type="time" id="fStart" value="' + esc(d.start_time || '') + '"' + (allDay ? ' disabled' : '') + '></label>' +
       '<label>종료<input type="time" id="fEnd" value="' + esc(d.end_time || '') + '"' + (allDay ? ' disabled' : '') + '></label></div>' +
       '<label>메모<textarea id="fNote" rows="2" maxlength="2000">' + esc(d.note || '') + '</textarea></label>' +
+      (window.TPPhotos ? '<div class="lbl">사진 <small class="muted">(이 기기에만 저장, 서버·공유 링크에는 안 올라가요)</small></div><div id="fPhotos"></div>' +
+        '<label class="btn small ph-add">📷 사진 추가<input type="file" id="fPhotoIn" accept="image/*" multiple hidden></label>' : '') +
       '<p class="form-err" id="fErr" role="alert" hidden></p>' +
       '<div class="modal-actions"><button type="button" class="btn" id="fCancel">취소</button><button type="submit" class="btn primary" id="fSave">저장</button></div>' +
       '</form>');
 
     const f = (id) => $('#' + id, m);
+    // 사진: 고른 사진은 저장할 때 이 기기에 붙인다
+    let pending = [];
+    function renderPhotos() {
+      const box = f('fPhotos'); if (!box) return;
+      box.innerHTML = (editing ? TPPhotos.stripHTML(editing.id) : '') + (pending.length ? '<p class="muted sm">새 사진 ' + pending.length + '장 · 저장하면 붙어요</p>' : '');
+      $$('[data-ph]', box).forEach((b) => b.addEventListener('click', () => TPPhotos.view(b.dataset.phev, b.dataset.ph, () => { renderPhotos(); TPCalendar.render(); })));
+    }
+    if (f('fPhotoIn')) { renderPhotos(); f('fPhotoIn').addEventListener('change', () => { pending = pending.concat(Array.from(f('fPhotoIn').files || [])); f('fPhotoIn').value = ''; renderPhotos(); }); }
     let endTouched = !!d.end_time;
     let autoTitle = d.title && d.course_id ? d.title : '';
     const showErr = (msg) => { const e = f('fErr'); e.textContent = msg; e.hidden = !msg; };
@@ -144,6 +154,10 @@
           await TPStages.shiftFrom(C.addDays(editing.day, 1), C.daysBetween(editing.day, saved.day), saved.id);
         }
         S.selectedDay = saved.day;
+        if (pending.length && window.TPPhotos) {
+          btn.textContent = '사진 붙이는 중…';
+          try { await TPPhotos.add(S.trip.id, saved.id, pending); } catch (pe) { toast('일정은 저장했지만 사진을 붙이지 못했어요: ' + (pe.message || pe), 'err'); }
+        }
         closeModal();
         App.afterEventsChanged();
         toast(editing ? '일정을 수정했어요' : '일정에 추가했어요');
@@ -173,6 +187,7 @@
     try {
       await TPData.deleteEvent(id);
       S.events = S.events.filter((e) => e.id !== id);
+      if (window.TPPhotos) TPPhotos.removeEvent(id).catch(() => {});
       if (dropXp) {
         for (const x of xs) await TPData.deleteExpense(x.id);
         S.expenses = S.expenses.filter((x) => x.event_id !== id);
