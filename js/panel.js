@@ -22,7 +22,7 @@
     if (mine.length) {
       h += '<ul class="sched-list">' + mine.map((e) =>
         '<li><div><b>' + esc(fmtDay(e.day)) + '</b> ' + esc(fmtTimeRange(e)) +
-        (e.note ? '<div class="muted sm">' + esc(e.note) + '</div>' : '') + '</div>' +
+        (e.note ? '<div class="muted sm">' + TPUtil.noteHTML(e.note) + '</div>' : '') + '</div>' +
         (canEdit ? '<div class="row-actions"><button class="icon-btn" data-edit="' + esc(e.id) + '" title="수정">✎</button>' +
           '<button class="icon-btn danger" data-del="' + esc(e.id) + '" title="삭제">🗑</button></div>' : '') + '</li>').join('') + '</ul>';
     } else {

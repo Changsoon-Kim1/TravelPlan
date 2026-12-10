@@ -628,7 +628,7 @@
         '<div class="st-rule warn">⚠ 도착지 300m 안에 알려진 야영지가 없어요. 규정상 분산 야영은 되지만, 물·길에서 30m 떨어진 이미 쓰던 자리가 있는지 현장 확인이 필요해요.</div>') +
         cs.rules.map((r) => '<div class="st-rule ' + r.lv + '">' + (r.lv === 'no' ? '⛔ ' : r.lv === 'warn' ? '⚠ ' : 'ℹ ') + esc(r.t) + '</div>').join('') + '</div>';
     }
-    if (s.ev.note) h += '<p class="sm">📝 ' + esc(s.ev.note) + '</p>';
+    if (s.ev.note) h += '<p class="sm">📝 ' + TPUtil.noteHTML(s.ev.note) + '</p>';
     h += '</section>';
     if (ed) {
       h += '<section><h3>도착지 바꾸기</h3><div class="st-actions"><button type="button" class="btn small primary" data-st="pick" data-id="' + esc(id) + '">📍 지도에서 고르기</button></div>' +

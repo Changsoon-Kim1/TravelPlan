@@ -86,5 +86,14 @@
     jejuBus: 'https://bus.jeju.go.kr/'
   };
 
-  window.TPUtil = { $, $$, esc, KIND, WD, fmtDay, fmtTimeRange, fmtTag, fmtPinTag, todayISO, toast, openModal, closeModal, links };
+  // 메모 글: 줄바꿈 유지 + 주소(http/https)는 누를 수 있는 링크로 (긴 주소는 사이트 이름만 보여 줌)
+  function noteHTML(t) {
+    return String(t || '').split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
+      if (i % 2 === 0) return esc(part).replace(/\n/g, '<br>');
+      const url = part.replace(/[).,]+$/, ''), tail = part.slice(url.length);
+      let label = url; try { const u = new URL(url); label = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? (u.pathname.length > 24 ? u.pathname.slice(0, 22) + '…' : u.pathname) : ''); } catch (e) { /* 그대로 */ }
+      return '<a class="lnk" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' ↗</a>' + esc(tail);
+    }).join('');
+  }
+  window.TPUtil = { $, $$, esc, noteHTML, KIND, WD, fmtDay, fmtTimeRange, fmtTag, fmtPinTag, todayISO, toast, openModal, closeModal, links };
 })();

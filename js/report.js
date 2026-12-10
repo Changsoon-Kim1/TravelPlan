@@ -68,7 +68,7 @@
         h += '<div class="rp-ev"><span class="rp-t">' + esc(time) + '</span><span class="rp-i">' + k.icon + '</span><div><b>' + esc(e.title) + '</b>' +
           (c ? ' <small>' + c.distance.toFixed(1) + 'km · ' + esc(c.timeText) + ' · 난이도 ' + esc(c.difficulty) + '</small>' : '') +
           (e.place && e.place !== e.title ? '<div class="rp-n">📍 ' + esc(e.place) + '</div>' : '') +
-          (e.note && e.day === iso ? '<div class="rp-n">' + esc(e.note).replace(/\n+/g, '<br>') + '</div>' : '') + '</div></div>';
+          (e.note && e.day === iso ? '<div class="rp-n">' + TPUtil.noteHTML(e.note) + '</div>' : '') + '</div></div>';
       });
       h += '</div>';
     });
