@@ -168,9 +168,15 @@
     const ev = S.events.find((e) => e.id === id);
     if (!ev) return;
     if (!confirm('"' + ev.title + '" 일정을 삭제할까요?')) return;
+    const xs = (S.expenses || []).filter((x) => x.event_id === id);
+    const dropXp = xs.length && confirm('이 일정에 적은 비용 ' + xs.length + '건도 함께 지울까요?\n취소를 누르면 비용은 일정 없이 그날 비용으로 남아요.');
     try {
       await TPData.deleteEvent(id);
       S.events = S.events.filter((e) => e.id !== id);
+      if (dropXp) {
+        for (const x of xs) await TPData.deleteExpense(x.id);
+        S.expenses = S.expenses.filter((x) => x.event_id !== id);
+      } else xs.forEach((x) => { x.event_id = null; x.day = x.day || ev.day; });
       App.afterEventsChanged();
       toast('일정을 삭제했어요');
     } catch (err) { toast(err.message || '삭제하지 못했어요', 'err'); }

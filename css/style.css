@@ -433,3 +433,31 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .mi-b.err { background: #dc2626; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #guideBar[data-st] { flex-direction: column; flex-wrap: nowrap; align-self: flex-start; align-items: flex-start; gap: 8px; overflow: visible; padding: 0; }
+
+/* 여행 경비 */
+.xp-link { display: block; border: 0; background: none; padding: 2px 0 0; text-align: left; cursor: pointer; }
+.xp-badge { display: inline-block; font-size: 12px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 1px 8px; }
+.xp-badge.plan { color: #475569; background: #f1f5f9; }
+.xp-list { list-style: none; margin: 4px 0 8px; padding: 0; }
+.xp-list li button { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; border-bottom: 1px solid #eef2f7; background: none; padding: 7px 2px; text-align: left; font: inherit; cursor: pointer; }
+.xp-i { width: 22px; text-align: center; }
+.xp-n { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.xp-n small { color: #64748b; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xp-a { font-weight: 700; white-space: nowrap; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+.xp-a.plan { color: #64748b; }
+.xp-a small { font-size: 10.5px; font-weight: 600; }
+.xp-tot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.xp-tot div { background: #f8fafc; border-radius: 10px; padding: 7px 9px; }
+.xp-tot small { display: block; color: #64748b; font-size: 11.5px; }
+.xp-tot b { font-size: 14px; }
+.xp-cat-sum { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; margin: 4px 0 10px; color: #334155; }
+.xp-day { margin-top: 8px; }
+.xp-dh { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #e2e8f0; }
+.xp-dh h3 { margin: 6px 0 2px; font-size: 14px; }
+.xp-dh span { font-weight: 700; font-size: 13px; }
+.xp-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.xp-cats button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 10px; font-size: 13px; }
+.xp-cats button.on, .xp-st button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.xp-st { margin-bottom: 8px; }
+.xp-loose { margin-top: 6px; }
+.xp-daytot { text-align: right; font-size: 13px; margin-top: 4px; color: #334155; }

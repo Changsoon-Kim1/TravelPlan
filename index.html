@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f766e">
   <title>제주 올레길 여행 계획</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=202612101222">
+  <link rel="stylesheet" href="css/style.css?v=202612101236">
 </head>
 <body>
   <header id="topbar">
@@ -26,6 +26,7 @@
     <div id="menu" hidden>
       <div id="menuUser" class="menu-user" hidden></div>
       <button type="button" data-act="trips" data-owner>🧳 내 여행 (목록·새 여행)</button>
+      <button type="button" data-act="expenses" data-needtrip>💰 여행 경비</button>
       <button type="button" data-act="share" data-owner data-needtrip>🔗 공유 링크 (배우자에게 보내기)</button>
       <button type="button" data-act="gpx" data-owner data-olle data-needtrip>🗺 코스 GPX 올리기</button>
       <button type="button" data-act="route" data-owner data-needtrip data-general>🧭 전체 경로 GPX 올리기 (장거리 길)</button>
@@ -39,7 +40,7 @@
   <main>
     <section id="viewMap" class="view on">
       <div id="map" aria-label="지도"></div>
-      <div id="appVer">v0.4.18</div>
+      <div id="appVer">v0.4.19</div>
       <div id="mapOverlay">
         <div class="search-row">
           <button type="button" id="searchToggle" class="map-ico" aria-label="장소 검색" aria-expanded="false" title="장소 검색">🔍</button>
@@ -82,29 +83,30 @@
   <noscript><p style="padding:16px">이 앱은 JavaScript가 필요합니다.</p></noscript>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data/courses.js?v=202612101222"></script>
-  <script src="data/course_extra.js?v=202612101222"></script>
-  <script src="data/anchors.js?v=202612101222"></script>
-  <script src="js/config.js?v=202612101222"></script>
-  <script src="js/core.js?v=202612101222"></script>
-  <script src="js/util.js?v=202612101222"></script>
-  <script src="js/courses.js?v=202612101222"></script>
-  <script src="js/cache.js?v=202612101222"></script>
-  <script src="js/api.js?v=202612101222"></script>
-  <script src="js/places.js?v=202612101222"></script>
-  <script src="js/map.js?v=202612101222"></script>
-  <script src="js/panel.js?v=202612101222"></script>
-  <script src="js/report.js?v=202612101222"></script>
-  <script src="js/calendar.js?v=202612101222"></script>
-  <script src="js/trips.js?v=202612101222"></script>
-  <script src="js/dialogs.js?v=202612101222"></script>
-  <script src="data/guides/camino_frances.js?v=202612101222"></script>
-  <script src="js/guide.js?v=202612101222"></script>
-  <script src="js/camprules.js?v=202612101222"></script>
-  <script src="js/trailpoi.js?v=202612101222"></script>
-  <script src="js/climate.js?v=202612101222"></script>
-  <script src="js/stages.js?v=202612101222"></script>
-  <script src="js/routegpx.js?v=202612101222"></script>
-  <script src="js/app.js?v=202612101222"></script>
+  <script src="data/courses.js?v=202612101236"></script>
+  <script src="data/course_extra.js?v=202612101236"></script>
+  <script src="data/anchors.js?v=202612101236"></script>
+  <script src="js/config.js?v=202612101236"></script>
+  <script src="js/core.js?v=202612101236"></script>
+  <script src="js/util.js?v=202612101236"></script>
+  <script src="js/courses.js?v=202612101236"></script>
+  <script src="js/cache.js?v=202612101236"></script>
+  <script src="js/api.js?v=202612101236"></script>
+  <script src="js/places.js?v=202612101236"></script>
+  <script src="js/map.js?v=202612101236"></script>
+  <script src="js/panel.js?v=202612101236"></script>
+  <script src="js/report.js?v=202612101236"></script>
+  <script src="js/calendar.js?v=202612101236"></script>
+  <script src="js/trips.js?v=202612101236"></script>
+  <script src="js/dialogs.js?v=202612101236"></script>
+  <script src="data/guides/camino_frances.js?v=202612101236"></script>
+  <script src="js/guide.js?v=202612101236"></script>
+  <script src="js/camprules.js?v=202612101236"></script>
+  <script src="js/trailpoi.js?v=202612101236"></script>
+  <script src="js/expenses.js?v=202612101236"></script>
+  <script src="js/climate.js?v=202612101236"></script>
+  <script src="js/stages.js?v=202612101236"></script>
+  <script src="js/routegpx.js?v=202612101236"></script>
+  <script src="js/app.js?v=202612101236"></script>
 </body>
 </html>

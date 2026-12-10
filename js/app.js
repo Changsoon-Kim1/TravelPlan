@@ -2,7 +2,7 @@
 window.S = {
   trip: null, events: [], routes: {}, extras: [], colors: {},
   view: 'map', selectedCourse: null,
-  places: [], selectedDay: null, calMonth: '2027-04', calMode: 'grid', filter: 'all'
+  places: [], expenses: [], selectedDay: null, calMonth: '2027-04', calMode: 'grid', filter: 'all'
 };
 
 window.App = (function () {
@@ -54,6 +54,7 @@ window.App = (function () {
       const act = b.dataset.act;
       if (act === 'share') TPDialogs.openShareModal();
       else if (act === 'trips') TPTrips.open();
+      else if (act === 'expenses') TPExpenses.open();
       else if (act === 'album') window.open('album.html', '_blank', 'noopener');
       else if (act === 'gpx') TPDialogs.openGpxModal();
       else if (act === 'route') TPRouteGpx.open();
@@ -83,7 +84,7 @@ window.App = (function () {
   }
 
   function resetState() {
-    S.trip = null; S.events = []; S.routes = {}; S.places = []; S.extras = [];
+    S.trip = null; S.events = []; S.routes = {}; S.places = []; S.expenses = []; S.extras = [];
     TPCourses.setExtras([], {}); S.colors = C.assignColors(window.OLLE_COURSES); TPMap.setCourses();
     if (TPMap.ready()) { TPMap.setMode('olle'); TPMap.setRoutes({}); }
     TPPanel.close();
@@ -285,7 +286,7 @@ window.App = (function () {
 
   function applyData(data, keepUI) {
     if (!data.trip) { applyEmpty(); return; }
-    S.trip = data.trip; S.events = data.events.slice().sort(C.compareEvents); S.routes = data.routes || {}; S.places = data.places || [];
+    S.trip = data.trip; S.events = data.events.slice().sort(C.compareEvents); S.routes = data.routes || {}; S.places = data.places || []; S.expenses = data.expenses || [];
     S.extras = data.extras || [];
     applyCourses();
     TPMap.setMode(S.trip.mode);
@@ -331,7 +332,7 @@ window.App = (function () {
 
   // 여행이 하나도 없을 때의 빈 화면
   function applyEmpty() {
-    S.trip = null; S.events = []; S.routes = {}; S.places = []; S.filter = 'all';
+    S.trip = null; S.events = []; S.routes = {}; S.places = []; S.expenses = []; S.filter = 'all';
     TPMap.setMode('olle'); TPPlaces.setRegion(null);
     TPMap.setRoutes({}); TPMap.setScheduled(new Map()); TPMap.setEventPins([]); TPMap.setPlacePins([]); TPMap.goTo(null); TPGuide.set(null);
     TPPanel.close();
@@ -390,9 +391,9 @@ window.App = (function () {
   // 서버에서 받은 내용이 지금 화면과 다르면 반영 (바뀐 게 있으면 true)
   function applyIfChanged(data) {
     if (!data.trip || !S.trip || data.trip.id !== S.trip.id) { applyData(data, false); if (!data.trip) TPTrips.open({ create: true }); return true; }
-    const before = JSON.stringify([S.events, S.places, routeSig(S.routes), S.extras, S.trip.title, S.trip.start_date, S.trip.end_date, S.trip.share_enabled, S.trip.share_can_edit, S.trip.can_edit, gsig(S.trip)]);
+    const before = JSON.stringify([S.events, S.places, S.expenses, routeSig(S.routes), S.extras, S.trip.title, S.trip.start_date, S.trip.end_date, S.trip.share_enabled, S.trip.share_can_edit, S.trip.can_edit, gsig(S.trip)]);
     const sorted = data.events.slice().sort(C.compareEvents);
-    const after = JSON.stringify([sorted, data.places || [], routeSig(data.routes || {}), data.extras || [], data.trip.title, data.trip.start_date, data.trip.end_date, data.trip.share_enabled, data.trip.share_can_edit, data.trip.can_edit, gsig(data.trip)]);
+    const after = JSON.stringify([sorted, data.places || [], data.expenses || [], routeSig(data.routes || {}), data.extras || [], data.trip.title, data.trip.start_date, data.trip.end_date, data.trip.share_enabled, data.trip.share_can_edit, data.trip.can_edit, gsig(data.trip)]);
     if (before === after) { S.routes = data.routes || S.routes; return false; }
     applyData(data, true);
     return true;
@@ -411,7 +412,7 @@ window.App = (function () {
       if (!silent) toast(err.message || '새로고침하지 못했어요', 'err');
     }
   }
-  function persist() { TPData.persist(S.events, S.places); }
+  function persist() { TPData.persist(S.events, S.places, S.expenses); }
 
   // ---------- 시작 ----------
   async function boot() {

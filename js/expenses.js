@@ -1,0 +1,182 @@
+/* 여행 경비: 일정마다(또는 일정 없이) 지출·예상 비용을 적고 합계를 본다.
+   서버 표 trip_expenses (공유 링크 사용자는 shared_expense_save/delete 로 고친다). */
+(function () {
+  'use strict';
+  const { $, $$, esc, toast, openModal, closeModal, fmtDay } = TPUtil;
+  const C = TPCore;
+
+  const CATS = {
+    transport: ['🚆', '교통'], stay: ['🏨', '숙박'], food: ['🍽', '식사'],
+    ticket: ['🎟', '입장·예약'], shopping: ['🛍', '쇼핑'], other: ['📌', '기타']
+  };
+  const CURS = ['KRW', 'USD', 'EUR', 'JPY', 'CNY', 'GBP', 'TWD', 'THB', 'VND', 'AUD', 'CAD'];
+  const KIND_CAT = { flight: 'transport', train: 'transport', stay: 'stay', meal: 'food' };
+
+  function fmt(amount, cur) {
+    const n = Number(amount) || 0;
+    if (cur === 'KRW') return Math.round(n).toLocaleString('ko-KR') + '원';
+    try { return new Intl.NumberFormat('ko-KR', { style: 'currency', currency: cur, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); }
+    catch (e) { return cur + ' ' + n.toLocaleString('ko-KR'); }
+  }
+  // 통화별 합계 → "32,000원 + US$120"
+  function fmtSums(sums) {
+    const ks = Object.keys(sums).filter((k) => sums[k] > 0).sort((a, b) => (a === 'KRW' ? -1 : b === 'KRW' ? 1 : a.localeCompare(b)));
+    return ks.length ? ks.map((k) => fmt(sums[k], k)).join(' + ') : '0원';
+  }
+  function add(sums, x) { sums[x.currency] = (sums[x.currency] || 0) + Number(x.amount || 0); return sums; }
+
+  const st = () => window.S;
+  const list = () => (st() && st().expenses) || [];
+  const events = () => (st() && st().events) || [];
+  // 연결된 일정이 지워졌으면 일정 없는 지출로 본다
+  const evOf = (x) => (x.event_id ? events().find((e) => e.id === x.event_id) : null) || null;
+  const dayOf = (x) => { const e = evOf(x); return x.day || (e && e.day) || null; };
+
+  function defaultCur() {
+    const t = st() && st().trip; if (!t) return 'KRW';
+    try { const v = localStorage.getItem('tp_cur:' + t.id); if (v && /^[A-Z]{3}$/.test(v)) return v; } catch (e) { /* 없음 */ }
+    const last = list().slice(-1)[0];
+    return last ? last.currency : 'KRW';
+  }
+
+  // ---------- 계산 (달력·리포트에서 씀) ----------
+  function forEvent(id) { return list().filter((x) => x.event_id === id); }
+  function loose(iso) { return list().filter((x) => !evOf(x) && dayOf(x) === iso); }
+  function onDay(iso) { return list().filter((x) => dayOf(x) === iso); }
+  function totals(items) {
+    const r = { paid: {}, plan: {}, all: {} };
+    items.forEach((x) => { add(r[x.status === 'plan' ? 'plan' : 'paid'], x); add(r.all, x); });
+    return r;
+  }
+  function badgeHTML(items) {
+    if (!items.length) return '';
+    const t = totals(items), planOnly = !Object.keys(t.paid).length;
+    return '<span class="xp-badge' + (planOnly ? ' plan' : '') + '">💰 ' + esc(fmtSums(t.all)) + (planOnly ? ' (예상)' : '') + '</span>';
+  }
+
+  // ---------- 입력 창 ----------
+  // o: { expense } 또는 { event } 또는 { day }; after: 저장·삭제 뒤 할 일
+  function openEditor(o, after) {
+    const x = o.expense || null, ev = x ? evOf(x) : (o.event || null);
+    const canEdit = TPData.canEdit();
+    const d = x || {
+      title: ev ? ev.title : '', amount: '', currency: defaultCur(), status: 'plan',
+      category: ev ? (KIND_CAT[ev.kind] || 'other') : 'other', day: ev ? ev.day : (o.day || (st().selectedDay || '')), note: ''
+    };
+    const evOpts = '<option value="">(일정과 연결 안 함)</option>' + events().map((e) =>
+      '<option value="' + esc(e.id) + '"' + (ev && ev.id === e.id ? ' selected' : '') + '>' + esc(fmtDay(e.day) + ' ' + (e.start_time ? e.start_time + ' ' : '') + e.title).slice(0, 80) + '</option>').join('');
+    const curs = CURS.indexOf(d.currency) < 0 ? CURS.concat([d.currency]) : CURS;
+    const m = openModal('<h2>' + (x ? '비용 수정' : '비용 추가') + '</h2><form id="xpForm" novalidate>' +
+      '<div class="seg xp-st"><button type="button" data-xst="plan" class="' + (d.status === 'plan' ? 'on' : '') + '">예상</button><button type="button" data-xst="paid" class="' + (d.status !== 'plan' ? 'on' : '') + '">실제 지출</button></div>' +
+      '<label>내용<input id="xTitle" maxlength="200" value="' + esc(d.title) + '" placeholder="예: 택시, 저녁 식사, 숙박비"></label>' +
+      '<div class="two"><label>금액<input id="xAmt" type="number" inputmode="decimal" min="0" step="any" value="' + esc(d.amount === '' ? '' : String(d.amount)) + '" placeholder="0"></label>' +
+      '<label>통화<select id="xCur">' + curs.map((c) => '<option' + (c === d.currency ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label></div>' +
+      '<div class="xp-cats">' + Object.keys(CATS).map((k) => '<button type="button" data-xcat="' + k + '" class="' + (k === d.category ? 'on' : '') + '">' + CATS[k][0] + ' ' + CATS[k][1] + '</button>').join('') + '</div>' +
+      '<label>일정 <small class="muted">(연결하면 그 일정 아래에 보여요)</small><select id="xEv">' + evOpts + '</select></label>' +
+      '<label>날짜 <small class="muted">(일정 없이 적을 때. 비우면 "날짜 없음")</small><input type="date" id="xDay" value="' + esc(d.day || '') + '"></label>' +
+      '<label>메모<textarea id="xNote" rows="2" maxlength="2000">' + esc(d.note || '') + '</textarea></label>' +
+      '<p class="form-err" id="xErr" role="alert" hidden></p>' +
+      '<div class="modal-actions">' + (x && canEdit ? '<button type="button" class="btn danger-outline" id="xDel">삭제</button>' : '') +
+      '<button type="button" class="btn" id="xCancel">취소</button>' + (canEdit ? '<button type="submit" class="btn primary" id="xSave">저장</button>' : '') + '</div></form>');
+    const f = (id) => $('#' + id, m);
+    let status = d.status === 'plan' ? 'plan' : 'paid', cat = d.category in CATS ? d.category : 'other';
+    $$('[data-xst]', m).forEach((b) => b.addEventListener('click', () => { status = b.dataset.xst; $$('[data-xst]', m).forEach((y) => y.classList.toggle('on', y === b)); }));
+    $$('[data-xcat]', m).forEach((b) => b.addEventListener('click', () => { cat = b.dataset.xcat; $$('[data-xcat]', m).forEach((y) => y.classList.toggle('on', y === b)); }));
+    f('xEv').addEventListener('change', () => {
+      const e = events().find((y) => y.id === f('xEv').value); if (!e) return;
+      f('xDay').value = e.day;
+      if (!f('xTitle').value.trim()) f('xTitle').value = e.title;
+    });
+    f('xCancel').addEventListener('click', () => { closeModal(); if (after) after(); });
+    const err = (t) => { f('xErr').textContent = t; f('xErr').hidden = !t; };
+    if (!canEdit) { $$('input,select,textarea', m).forEach((i) => { i.disabled = true; }); return; }
+    if (!x) setTimeout(() => f(d.title ? 'xAmt' : 'xTitle').focus(), 50);
+    $('#xpForm', m).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const amt = Number(String(f('xAmt').value).replace(/,/g, ''));
+      const item = {
+        id: x ? x.id : null, event_id: f('xEv').value || null, day: f('xDay').value || null,
+        title: f('xTitle').value.trim(), amount: amt, currency: f('xCur').value, status, category: cat, note: f('xNote').value.trim()
+      };
+      if (!item.title) return err('내용을 입력해 주세요.');
+      if (!isFinite(amt) || amt < 0 || f('xAmt').value === '') return err('금액을 숫자로 입력해 주세요.');
+      err('');
+      const btn = f('xSave'); btn.disabled = true; btn.textContent = '저장 중…';
+      try {
+        const saved = await TPData.saveExpense(item);
+        const arr = list(), i = arr.findIndex((y) => y.id === saved.id);
+        if (i >= 0) arr[i] = saved; else arr.push(saved);
+        try { localStorage.setItem('tp_cur:' + st().trip.id, saved.currency); } catch (e2) { /* 무시 */ }
+        closeModal(); App.afterEventsChanged();
+        toast(x ? '비용을 고쳤어요' : '비용을 적었어요 (' + fmt(saved.amount, saved.currency) + ')');
+        if (after) after();
+      } catch (ex) { btn.disabled = false; btn.textContent = '저장'; err(ex.message || '저장하지 못했어요'); }
+    });
+    const del = f('xDel');
+    if (del) del.addEventListener('click', async () => {
+      if (!confirm('이 비용을 지울까요?')) return;
+      try {
+        await TPData.deleteExpense(x.id);
+        const arr = list(), i = arr.findIndex((y) => y.id === x.id); if (i >= 0) arr.splice(i, 1);
+        closeModal(); App.afterEventsChanged(); toast('비용을 지웠어요');
+        if (after) after();
+      } catch (ex) { err(ex.message || '지우지 못했어요'); }
+    });
+  }
+
+  // ---------- 한 일정의 비용 ----------
+  function openForEvent(id) {
+    const ev = events().find((e) => e.id === id); if (!ev) return;
+    const items = forEvent(id);
+    if (!items.length && TPData.canEdit()) { openEditor({ event: ev }); return; }
+    const again = () => openForEvent(id);
+    const t = totals(items);
+    const m = openModal('<h2>💰 ' + esc(ev.title) + '</h2><p class="muted sm">' + esc(fmtDay(ev.day)) + (ev.start_time ? ' ' + esc(ev.start_time) : '') + '</p>' +
+      itemsHTML(items, false) + totalHTML(t) +
+      '<div class="modal-actions">' + (TPData.canEdit() ? '<button type="button" class="btn primary" id="xAdd">＋ 비용 추가</button>' : '') + '<button type="button" class="btn" id="xClose">닫기</button></div>');
+    bindItems(m, again);
+    $('#xClose', m).addEventListener('click', closeModal);
+    const a = $('#xAdd', m); if (a) a.addEventListener('click', () => openEditor({ event: ev }, again));
+  }
+
+  function itemsHTML(items, showEv) {
+    return '<ul class="xp-list">' + items.map((x) => {
+      const c = CATS[x.category] || CATS.other, e = showEv ? evOf(x) : null;
+      return '<li><button type="button" data-xid="' + esc(x.id) + '"><span class="xp-i">' + c[0] + '</span><span class="xp-n"><b>' + esc(x.title) + '</b>' +
+        (e || x.note ? '<small>' + (e ? '🗓 ' + esc(e.title) : '') + (e && x.note ? ' · ' : '') + esc((x.note || '').split('\n')[0].slice(0, 40)) + '</small>' : '') + '</span>' +
+        '<span class="xp-a' + (x.status === 'plan' ? ' plan' : '') + '">' + esc(fmt(x.amount, x.currency)) + (x.status === 'plan' ? '<small>예상</small>' : '') + '</span></button></li>';
+    }).join('') + '</ul>';
+  }
+  function totalHTML(t) {
+    return '<div class="xp-tot"><div><small>실제 지출</small><b>' + esc(fmtSums(t.paid)) + '</b></div><div><small>예상</small><b>' + esc(fmtSums(t.plan)) + '</b></div><div><small>합계</small><b>' + esc(fmtSums(t.all)) + '</b></div></div>';
+  }
+  function bindItems(m, again) {
+    $$('[data-xid]', m).forEach((b) => b.addEventListener('click', () => { const x = list().find((y) => y.id === b.dataset.xid); if (x) openEditor({ expense: x }, again); }));
+  }
+
+  // ---------- 전체 경비 ----------
+  function open() {
+    const trip = st().trip; if (!trip) return;
+    const all = list().slice();
+    const t = totals(all);
+    const byCat = {}; all.forEach((x) => { const k = x.category in CATS ? x.category : 'other'; byCat[k] = add(byCat[k] || {}, x); });
+    const days = {}; all.forEach((x) => { const k = dayOf(x) || ''; (days[k] = days[k] || []).push(x); });
+    const keys = Object.keys(days).sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+    let h = '<h2>💰 여행 경비 · ' + esc(trip.title) + '</h2>' + totalHTML(t);
+    if (all.length) {
+      h += '<div class="xp-cat-sum">' + Object.keys(CATS).filter((k) => byCat[k]).map((k) => '<span>' + CATS[k][0] + ' ' + CATS[k][1] + ' <b>' + esc(fmtSums(byCat[k])) + '</b></span>').join('') + '</div>';
+      keys.forEach((k) => {
+        const items = days[k].sort((a, b) => { const ea = evOf(a), eb = evOf(b); return C.compareEvents(ea || { day: k, start_time: null, title: '' }, eb || { day: k, start_time: null, title: '' }); });
+        h += '<section class="xp-day"><div class="xp-dh"><h3>' + (k ? esc(fmtDay(k)) + (k < trip.start_date || k > trip.end_date ? ' <small class="muted">(여행 기간 밖)</small>' : '') : '날짜 없음') + '</h3><span>' + esc(fmtSums(totals(items).all)) + '</span></div>' + itemsHTML(items, true) + '</section>';
+      });
+    } else h += '<p class="muted">아직 적은 비용이 없어요. 일정의 💰 버튼이나 아래 버튼으로 예상 비용·실제 지출을 적어 보세요.</p>';
+    h += '<p class="muted sm">통화가 다르면 따로 더해요. 예상은 아직 쓰지 않은 돈, 실제 지출은 이미 쓴 돈이에요.</p>' +
+      '<div class="modal-actions">' + (TPData.canEdit() ? '<button type="button" class="btn primary" id="xAdd">＋ 비용 추가</button>' : '') + '<button type="button" class="btn" id="xClose">닫기</button></div>';
+    const m = openModal(h, { wide: true });
+    bindItems(m, open);
+    $('#xClose', m).addEventListener('click', closeModal);
+    const a = $('#xAdd', m); if (a) a.addEventListener('click', () => openEditor({ day: st().selectedDay || '' }, open));
+  }
+
+  window.TPExpenses = { open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
+})();

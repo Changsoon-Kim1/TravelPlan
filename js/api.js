@@ -91,6 +91,10 @@
   function normPlace(p) {
     return { id: p.id, name: p.name, addr: p.addr || '', lat: Number(p.lat), lng: Number(p.lng), created_by: p.created_by || 'owner' };
   }
+  function normExpense(x) {
+    return { id: x.id, event_id: x.event_id || null, day: x.day || null, title: x.title, amount: Number(x.amount) || 0,
+      currency: x.currency || 'KRW', status: x.status === 'plan' ? 'plan' : 'paid', category: x.category || 'other', note: x.note || '', created_by: x.created_by || 'owner' };
+  }
   function eventPayload(ev) {
     return {
       day: ev.day, end_day: ev.end_day || null,
@@ -139,7 +143,7 @@
     const sc = scope();
     if (!sc || !res || !res.trip) return;
     const key = mode === 'guest' ? '_' : res.trip.id;
-    TPCache.setPlan(sc, key, { trip: res.trip, trips: res.trips || null, events: res.events, places: res.places });
+    TPCache.setPlan(sc, key, { trip: res.trip, trips: res.trips || null, events: res.events, places: res.places, expenses: res.expenses || [] });
     if (mode === 'owner') TPCache.set(sc + '|last', res.trip.id);
   }
 
@@ -187,23 +191,24 @@
         if (!bundle) { throw new ApiError('invalid_token', 400); }
         trip = normTrip(bundle.trip);
         const r = await loadRoutes(trip.mode === 'olle');
-        const res = { trip, events: (bundle.events || []).map(normEvent), routes: r.routes, extras: r.extras, places: (bundle.places || []).map(normPlace) };
+        const res = { trip, events: (bundle.events || []).map(normEvent), routes: r.routes, extras: r.extras, places: (bundle.places || []).map(normPlace), expenses: (bundle.expenses || []).map(normExpense) };
         savePlan(res);
         return res;
       }
       if (mode !== 'owner') throw new ApiError('로그인이 필요합니다.', 401);
       const list = (await rest('trips?select=*&order=start_date.asc&limit=200')).map(normTrip);
       trips = list;
-      if (!list.length) { trip = null; return { trip: null, trips: list, events: [], routes: {}, extras: [], places: [] }; }
+      if (!list.length) { trip = null; return { trip: null, trips: list, events: [], routes: {}, extras: [], places: [], expenses: [] }; }
       const want = lsGet(LS_TRIP);
       trip = Object.assign({}, list.find((t) => t.id === want) || list[0], { can_edit: true });
       lsSet(LS_TRIP, trip.id);
-      const [evs, r, pls] = await Promise.all([
+      const [evs, r, pls, xps] = await Promise.all([
         rest('trip_events?trip_id=eq.' + trip.id + '&select=*&order=day.asc&limit=1000'),
         loadRoutes(trip.mode === 'olle'),
-        rest('trip_places?trip_id=eq.' + trip.id + '&select=*&order=created_at.asc&limit=500')
+        rest('trip_places?trip_id=eq.' + trip.id + '&select=*&order=created_at.asc&limit=500'),
+        rest('trip_expenses?trip_id=eq.' + trip.id + '&select=*&order=created_at.asc&limit=2000')
       ]);
-      const res = { trip, trips: list, events: evs.map(normEvent), routes: r.routes, extras: r.extras, places: pls.map(normPlace) };
+      const res = { trip, trips: list, events: evs.map(normEvent), routes: r.routes, extras: r.extras, places: pls.map(normPlace), expenses: xps.map(normExpense) };
       savePlan(res);
       return res;
     },
@@ -219,13 +224,13 @@
       const rc = (await TPCache.getRoutes(sc)) || {};
       const olle = p.trip.mode !== 'general';
       if (mode === 'owner') { trips = p.trips || [p.trip]; trip = Object.assign({}, p.trip, { can_edit: true }); } else trip = p.trip;
-      return { trip, trips: p.trips || undefined, events: p.events || [], places: p.places || [],
+      return { trip, trips: p.trips || undefined, events: p.events || [], places: p.places || [], expenses: p.expenses || [],
         routes: olle ? (rc.paths || {}) : {}, extras: olle ? (rc.extras || []) : [], savedAt: p.savedAt, cached: true };
     },
     /** 이 기기에서 고친 뒤(서버 저장 성공 후) 저장본도 맞춘다 */
-    persist(events, places) {
+    persist(events, places, expenses) {
       if (!trip) return;
-      savePlan({ trip, trips: mode === 'owner' ? trips : null, events, places });
+      savePlan({ trip, trips: mode === 'owner' ? trips : null, events, places, expenses });
     },
 
     // ---- 여행 목록 (소유자) ----
@@ -273,6 +278,22 @@
     async deletePlace(id) {
       if (mode === 'guest') { await rpc('shared_place_delete', { p_token: shareToken, p_id: id }); return; }
       await rest('trip_places?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+    },
+    async saveExpense(x) {
+      const body = { event_id: x.event_id || null, day: x.day || null, title: x.title, amount: x.amount, currency: x.currency || 'KRW',
+        status: x.status === 'plan' ? 'plan' : 'paid', category: x.category || 'other', note: x.note || null };
+      if (mode === 'guest') return normExpense(await rpc('shared_expense_save', { p_token: shareToken, p_exp: Object.assign({ id: x.id || null }, body) }));
+      if (x.id) {
+        const rows = await rest('trip_expenses?id=eq.' + encodeURIComponent(x.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body });
+        if (!rows.length) throw new ApiError('not_found', 404);
+        return normExpense(rows[0]);
+      }
+      const rows = await rest('trip_expenses', { method: 'POST', headers: { Prefer: 'return=representation' }, body: Object.assign({ trip_id: trip.id }, body) });
+      return normExpense(rows[0]);
+    },
+    async deleteExpense(id) {
+      if (mode === 'guest') { await rpc('shared_expense_delete', { p_token: shareToken, p_id: id }); return; }
+      await rest('trip_expenses?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
     },
     async deleteEvent(id) {
       if (mode === 'guest') { await rpc('shared_event_delete', { p_token: shareToken, p_id: id }); return; }
