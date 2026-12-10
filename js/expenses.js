@@ -178,5 +178,7 @@
     const a = $('#xAdd', m); if (a) a.addEventListener('click', () => openEditor({ day: st().selectedDay || '' }, open));
   }
 
-  window.TPExpenses = { open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
+  const catOfKind = (k) => KIND_CAT[k] || 'other';
+  function rememberCur(c) { try { localStorage.setItem('tp_cur:' + st().trip.id, c); } catch (e) { /* 무시 */ } }
+  window.TPExpenses = { CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
 })();

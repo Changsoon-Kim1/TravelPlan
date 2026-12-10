@@ -475,3 +475,8 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .ph-bar button { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
 .ph-bar span { min-width: 52px; text-align: center; }
 @media print { .ph-strip.rp-ph { overflow: visible; flex-wrap: wrap; } }
+
+.xp-quick { display: flex; gap: 6px; align-items: center; margin: 2px 0 10px; }
+.xp-quick input { flex: 1; min-width: 0; }
+.xp-quick select { width: auto; }
+.xp-had { margin: 2px 0 6px; line-height: 1.5; }
