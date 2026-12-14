@@ -91,7 +91,7 @@
   }
   function byPayerHTML(all) {
     const ms = members(); if (ms.length < 2) return '';
-    return '<div class="xp-cat-sum">' + ms.map((n) => '<span>👤 ' + esc(n) + ' <b>' + esc(fmtSums(totals(all.filter((x) => x.paid_by === n)).all)) + '</b></span>').join('') + '</div>';
+    return '<div class="xp-cat-sum xp-who-sum">' + ms.map((n) => '<span>👤 ' + esc(n) + ' <b>' + esc(fmtSums(totals(all.filter((x) => x.paid_by === n)).all)) + '</b></span>').join('') + '</div>';
   }
   async function editMembers() {
     const ms = members();

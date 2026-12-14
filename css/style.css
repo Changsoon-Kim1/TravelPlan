@@ -506,3 +506,5 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 @media print { .rp-appx { break-before: page; } .rp-xp tr { break-inside: avoid; } }
 
 .xp-tg { margin: 2px 0 8px; }
+
+.xp-who-sum { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #cbd5e1; }
