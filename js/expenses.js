@@ -6,11 +6,11 @@
   const C = TPCore;
 
   const CATS = {
-    transport: ['🚆', '교통'], stay: ['🏨', '숙박'], food: ['🍽', '식사'],
+    food: ['🍽', '식사'], transport: ['🚕', '교통 (차량)'], flight: ['✈️', '교통 (비행기)'], stay: ['🏨', '숙소'],
     ticket: ['🎟', '입장·예약'], shopping: ['🛍', '쇼핑'], other: ['📌', '기타']
   };
   const CURS = ['KRW', 'USD', 'EUR', 'JPY', 'CNY', 'GBP', 'TWD', 'THB', 'VND', 'AUD', 'CAD'];
-  const KIND_CAT = { flight: 'transport', train: 'transport', stay: 'stay', meal: 'food' };
+  const KIND_CAT = { flight: 'flight', train: 'transport', stay: 'stay', meal: 'food' };
 
   function fmt(amount, cur) {
     const n = Number(amount) || 0;
@@ -272,7 +272,40 @@
     const a = $('#xAdd', m); if (a) a.addEventListener('click', () => openEditor({ day: st().selectedDay || '' }, open));
   }
 
+  // ---------- 리포트 부록: 분류별 예상·실제 ----------
+  function appendixHTML() {
+    const all = list(); if (!all.length) return '';
+    const GROUPS = [['food', ['food']], ['transport', ['transport']], ['flight', ['flight']], ['stay', ['stay']], ['etc', ['ticket', 'shopping', 'other']]];
+    const gname = (g) => g === 'etc' ? ['📌', '기타 (입장·쇼핑 등)'] : CATS[g];
+    const cell = (items) => { const t = {}; items.forEach((x) => add(t, x)); return Object.keys(t).length ? esc(fmtSums(t)) : '–'; };
+    const ord = (a, b) => (dayOf(a) || '9999').localeCompare(dayOf(b) || '9999') || String(a.title).localeCompare(String(b.title));
+    let sum = '', body = '';
+    GROUPS.forEach(([g, cats]) => {
+      const items = all.filter((x) => cats.indexOf(x.category in CATS ? x.category : 'other') >= 0).sort(ord);
+      const plan = items.filter((x) => x.status === 'plan'), paid = items.filter((x) => x.status !== 'plan');
+      const nm = gname(g);
+      sum += '<tr><td>' + nm[0] + ' ' + esc(nm[1]) + '</td><td>' + cell(plan) + '</td><td>' + cell(paid) + '</td><td><b>' + cell(items) + '</b></td></tr>';
+      if (!items.length) return;
+      body += '<h3>' + nm[0] + ' ' + esc(nm[1]) + '</h3><table class="rp-xp"><thead><tr><th>날짜</th><th>내용</th><th>예상</th><th>실제</th></tr></thead><tbody>' +
+        items.map((x) => {
+          const d = dayOf(x), who = members().length >= 2 && x.paid_by ? ' <small>(' + esc(x.paid_by) + ')</small>' : '';
+          const amt = esc(fmt(x.amount, x.currency));
+          return '<tr><td>' + (d ? esc(d.slice(5).replace('-', '/')) : '–') + '</td><td>' + esc(x.title) + who + '</td><td>' + (x.status === 'plan' ? amt : '') + '</td><td>' + (x.status !== 'plan' ? amt : '') + '</td></tr>';
+        }).join('') +
+        '<tr class="sub"><td></td><td>소계</td><td>' + cell(plan) + '</td><td>' + cell(paid) + '</td></tr></tbody></table>';
+    });
+    const plan = all.filter((x) => x.status === 'plan'), paid = all.filter((x) => x.status !== 'plan');
+    let h = '<section class="rp-sec rp-appx"><h2>부록 · 여행 경비</h2>' +
+      '<table class="rp-xp rp-xp-sum"><thead><tr><th>분류</th><th>예상</th><th>실제</th><th>합계</th></tr></thead><tbody>' + sum +
+      '<tr class="sub"><td>총계</td><td>' + cell(plan) + '</td><td>' + cell(paid) + '</td><td><b>' + cell(all) + '</b></td></tr></tbody></table>' + body;
+    if (members().length >= 2) {
+      const r = settle(all), mv = [];
+      Object.keys(r.cur).forEach((cur) => r.cur[cur].moves.forEach((m) => mv.push(esc(m.from) + ' → ' + esc(m.to) + ' ' + esc(fmt(cur === 'KRW' ? Math.round(m.amt) : Math.round(m.amt * 100) / 100, cur)))));
+      h += '<h3>👥 정산 (실제 지출 기준)</h3><p>' + (mv.length ? mv.join('<br>') : '정산할 돈이 없어요.') + '</p>';
+    }
+    return h + '<p class="rp-note">예상은 아직 쓰지 않은 돈, 실제는 이미 쓴 돈이에요. 통화가 다르면 따로 더해요.</p></section>';
+  }
   const catOfKind = (k) => KIND_CAT[k] || 'other';
   function rememberCur(c) { try { localStorage.setItem('tp_cur:' + st().trip.id, c); } catch (e) { /* 무시 */ } }
-  window.TPExpenses = { members, lastPayer, settle, CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
+  window.TPExpenses = { appendixHTML, members, lastPayer, settle, CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
 })();

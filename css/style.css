@@ -491,3 +491,16 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .xp-st-t .plus { color: #15803d; font-weight: 700; } .xp-st-t .minus { color: #b91c1c; font-weight: 700; }
 .xp-move { margin: 6px 0 2px; font-size: 14px; }
 .xp-payer small { align-self: center; margin-right: 2px; }
+
+/* 리포트 부록: 경비 */
+.rp-appx h3 { font-size: 14px; margin: 14px 0 4px; }
+.rp-xp { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.rp-xp th { text-align: left; color: #64748b; font-weight: 600; border-bottom: 1.5px solid #cbd5e1; padding: 4px 4px; }
+.rp-xp td { border-bottom: 1px solid #eef2f7; padding: 4px 4px; vertical-align: top; }
+.rp-xp th:nth-child(n+3), .rp-xp td:nth-child(n+3) { text-align: right; white-space: nowrap; }
+.rp-xp-sum th:nth-child(n+2), .rp-xp-sum td:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.rp-xp td:first-child { white-space: nowrap; }
+.rp-xp tr.sub td { font-weight: 700; border-top: 1.5px solid #cbd5e1; border-bottom: 0; }
+.rp-xp small { color: #64748b; }
+.rp-note { color: #64748b; font-size: 11.5px; margin-top: 8px; }
+@media print { .rp-appx { break-before: page; } .rp-xp tr { break-inside: avoid; } }

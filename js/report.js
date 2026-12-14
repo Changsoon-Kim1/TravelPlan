@@ -109,6 +109,8 @@
     days.slice(0, -1).forEach((iso) => { if (!stays.some((e) => (e.end_day && e.end_day > e.day ? iso >= e.day && iso < e.end_day : e.day === iso))) warns.push(md(iso) + ' 숙박 미정'); });
     h += '<section class="rp-sec"><h2>점검할 점</h2>' + (warns.length ? '<ul class="rp-ul">' + warns.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul>' : '<p>특별히 걸리는 점이 없어요.</p>') + '</section>';
 
+    if (window.TPExpenses) h += TPExpenses.appendixHTML();
+
     h += '<footer class="rp-foot">만든 날 ' + esc(TPUtil.todayISO()) + ' ' + (general ? '' : '· 올레 거리·시간은 제주올레 공식 안내, 한라산·오름은 올린 GPX 기준') + '</footer></article>';
     return h;
   }
