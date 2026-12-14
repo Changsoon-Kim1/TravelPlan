@@ -124,6 +124,7 @@
     root.scrollTop = 0;
     $('#rpClose').onclick = close;
     $('#rpPrint').onclick = () => window.print();
+    if (window.TPExpenses) TPExpenses.bindAppendix();
   }
   function close() { const r = $('#reportRoot'); r.hidden = true; r.innerHTML = ''; document.body.classList.remove('report-open'); }
 

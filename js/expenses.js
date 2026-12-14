@@ -248,14 +248,16 @@
   // ---------- 전체 경비 ----------
   function open() {
     const trip = st().trip; if (!trip) return;
-    const all = list().slice();
+    const po = paidOnly();
+    const all = list().filter((x) => !po || x.status !== 'plan');
     const t = totals(all);
     const byCat = {}; all.forEach((x) => { const k = x.category in CATS ? x.category : 'other'; byCat[k] = add(byCat[k] || {}, x); });
     const days = {}; all.forEach((x) => { const k = dayOf(x) || ''; (days[k] = days[k] || []).push(x); });
     const keys = Object.keys(days).sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
     let h = '<h2>💰 여행 경비 · ' + esc(trip.title) + '</h2>' +
       '<div class="xp-mem">👥 ' + (members().length ? members().map(esc).join(', ') : '<span class="muted">혼자 (함께 가는 사람을 넣으면 정산해 줘요)</span>') +
-      (TPData.isOwner() ? ' <button type="button" class="btn small" id="xMem">사람 편집</button>' : '') + '</div>' + totalHTML(t);
+      (TPData.isOwner() ? ' <button type="button" class="btn small" id="xMem">사람 편집</button>' : '') + '</div>' + toggleHTML('xTg') +
+      (po ? '<div class="xp-tot"><div style="grid-column:1/-1"><small>실제 지출</small><b>' + esc(fmtSums(t.paid)) + '</b></div></div>' : totalHTML(t));
     if (all.length) {
       h += settleHTML(all) + byPayerHTML(all);
       h += '<div class="xp-cat-sum">' + Object.keys(CATS).filter((k) => byCat[k]).map((k) => '<span>' + CATS[k][0] + ' ' + CATS[k][1] + ' <b>' + esc(fmtSums(byCat[k])) + '</b></span>').join('') + '</div>';
@@ -263,49 +265,70 @@
         const items = days[k].sort((a, b) => { const ea = evOf(a), eb = evOf(b); return C.compareEvents(ea || { day: k, start_time: null, title: '' }, eb || { day: k, start_time: null, title: '' }); });
         h += '<section class="xp-day"><div class="xp-dh"><h3>' + (k ? esc(fmtDay(k)) + (k < trip.start_date || k > trip.end_date ? ' <small class="muted">(여행 기간 밖)</small>' : '') : '날짜 없음') + '</h3><span>' + esc(fmtSums(totals(items).all)) + '</span></div>' + itemsHTML(items, true) + '</section>';
       });
-    } else h += '<p class="muted">아직 적은 비용이 없어요. 일정의 💰 버튼이나 아래 버튼으로 예상 비용·실제 지출을 적어 보세요.</p>';
+    } else if (po && list().length) h += '<p class="muted">아직 실제로 쓴 비용이 없어요. 「예상 포함」을 누르면 예상 비용도 보여요.</p>';
+    else h += '<p class="muted">아직 적은 비용이 없어요. 일정의 💰 버튼이나 아래 버튼으로 예상 비용·실제 지출을 적어 보세요.</p>';
     h += '<p class="muted sm">통화가 다르면 따로 더해요. 예상은 아직 쓰지 않은 돈, 실제 지출은 이미 쓴 돈이에요.</p>' +
       '<div class="modal-actions">' + (TPData.canEdit() ? '<button type="button" class="btn primary" id="xAdd">＋ 비용 추가</button>' : '') + '<button type="button" class="btn" id="xClose">닫기</button></div>';
     const m = openModal(h, { wide: true });
     bindItems(m, open);
     $('#xClose', m).addEventListener('click', closeModal);
     const a = $('#xAdd', m); if (a) a.addEventListener('click', () => openEditor({ day: st().selectedDay || '' }, open));
+    const mb = $('#xMem', m); if (mb) mb.addEventListener('click', editMembers);
+    bindToggle(m, open);
   }
 
+  // 실제 지출만 보기 (이 기기에 기억)
+  function paidOnly() { try { return localStorage.getItem('tp_xp_paidonly') === '1'; } catch (e) { return false; } }
+  function setPaidOnly(v) { try { localStorage.setItem('tp_xp_paidonly', v ? '1' : '0'); } catch (e) { /* 무시 */ } }
+  function toggleHTML(id) {
+    const po = paidOnly();
+    return '<div class="seg xp-tg noprint" id="' + id + '"><button type="button" data-po="0" class="' + (po ? '' : 'on') + '">예상 포함</button><button type="button" data-po="1" class="' + (po ? 'on' : '') + '">실제 지출만</button></div>';
+  }
+  function bindToggle(root, again) {
+    root.querySelectorAll('[data-po]').forEach((b) => b.addEventListener('click', () => { setPaidOnly(b.dataset.po === '1'); again(); }));
+  }
   // ---------- 리포트 부록: 분류별 예상·실제 ----------
   function appendixHTML() {
-    const all = list(); if (!all.length) return '';
+    if (!list().length) return '';
+    const po = paidOnly();
+    const all = list().filter((x) => !po || x.status !== 'plan');
     const GROUPS = [['food', ['food']], ['transport', ['transport']], ['flight', ['flight']], ['stay', ['stay']], ['etc', ['ticket', 'shopping', 'other']]];
     const gname = (g) => g === 'etc' ? ['📌', '기타 (입장·쇼핑 등)'] : CATS[g];
     const cell = (items) => { const t = {}; items.forEach((x) => add(t, x)); return Object.keys(t).length ? esc(fmtSums(t)) : '–'; };
     const ord = (a, b) => (dayOf(a) || '9999').localeCompare(dayOf(b) || '9999') || String(a.title).localeCompare(String(b.title));
+    const cols = (plan, paid, items) => po ? '<td><b>' + cell(paid) + '</b></td>' : '<td>' + cell(plan) + '</td><td>' + cell(paid) + '</td><td><b>' + cell(items) + '</b></td>';
     let sum = '', body = '';
     GROUPS.forEach(([g, cats]) => {
       const items = all.filter((x) => cats.indexOf(x.category in CATS ? x.category : 'other') >= 0).sort(ord);
       const plan = items.filter((x) => x.status === 'plan'), paid = items.filter((x) => x.status !== 'plan');
       const nm = gname(g);
-      sum += '<tr><td>' + nm[0] + ' ' + esc(nm[1]) + '</td><td>' + cell(plan) + '</td><td>' + cell(paid) + '</td><td><b>' + cell(items) + '</b></td></tr>';
+      sum += '<tr><td>' + nm[0] + ' ' + esc(nm[1]) + '</td>' + cols(plan, paid, items) + '</tr>';
       if (!items.length) return;
-      body += '<h3>' + nm[0] + ' ' + esc(nm[1]) + '</h3><table class="rp-xp"><thead><tr><th>날짜</th><th>내용</th><th>예상</th><th>실제</th></tr></thead><tbody>' +
+      body += '<h3>' + nm[0] + ' ' + esc(nm[1]) + '</h3><table class="rp-xp"><thead><tr><th>날짜</th><th>내용</th>' + (po ? '<th>실제</th>' : '<th>예상</th><th>실제</th>') + '</tr></thead><tbody>' +
         items.map((x) => {
           const d = dayOf(x), who = members().length >= 2 && x.paid_by ? ' <small>(' + esc(x.paid_by) + ')</small>' : '';
           const amt = esc(fmt(x.amount, x.currency));
-          return '<tr><td>' + (d ? esc(d.slice(5).replace('-', '/')) : '–') + '</td><td>' + esc(x.title) + who + '</td><td>' + (x.status === 'plan' ? amt : '') + '</td><td>' + (x.status !== 'plan' ? amt : '') + '</td></tr>';
+          return '<tr><td>' + (d ? esc(d.slice(5).replace('-', '/')) : '–') + '</td><td>' + esc(x.title) + who + '</td>' + (po ? '' : '<td>' + (x.status === 'plan' ? amt : '') + '</td>') + '<td>' + (x.status !== 'plan' ? amt : '') + '</td></tr>';
         }).join('') +
-        '<tr class="sub"><td></td><td>소계</td><td>' + cell(plan) + '</td><td>' + cell(paid) + '</td></tr></tbody></table>';
+        '<tr class="sub"><td></td><td>소계</td>' + (po ? '<td>' + cell(paid) + '</td>' : '<td>' + cell(plan) + '</td><td>' + cell(paid) + '</td>') + '</tr></tbody></table>';
     });
     const plan = all.filter((x) => x.status === 'plan'), paid = all.filter((x) => x.status !== 'plan');
-    let h = '<section class="rp-sec rp-appx"><h2>부록 · 여행 경비</h2>' +
-      '<table class="rp-xp rp-xp-sum"><thead><tr><th>분류</th><th>예상</th><th>실제</th><th>합계</th></tr></thead><tbody>' + sum +
-      '<tr class="sub"><td>총계</td><td>' + cell(plan) + '</td><td>' + cell(paid) + '</td><td><b>' + cell(all) + '</b></td></tr></tbody></table>' + body;
+    let h = '<section class="rp-sec rp-appx" id="rpAppx"><h2>부록 · 여행 경비' + (po ? ' (실제 지출)' : '') + '</h2>' + toggleHTML('rpXpTg') +
+      '<table class="rp-xp rp-xp-sum"><thead><tr><th>분류</th>' + (po ? '<th>실제</th>' : '<th>예상</th><th>실제</th><th>합계</th>') + '</tr></thead><tbody>' + sum +
+      '<tr class="sub"><td>총계</td>' + cols(plan, paid, all) + '</tr></tbody></table>' + body;
     if (members().length >= 2) {
       const r = settle(all), mv = [];
       Object.keys(r.cur).forEach((cur) => r.cur[cur].moves.forEach((m) => mv.push(esc(m.from) + ' → ' + esc(m.to) + ' ' + esc(fmt(cur === 'KRW' ? Math.round(m.amt) : Math.round(m.amt * 100) / 100, cur)))));
       h += '<h3>👥 정산 (실제 지출 기준)</h3><p>' + (mv.length ? mv.join('<br>') : '정산할 돈이 없어요.') + '</p>';
     }
-    return h + '<p class="rp-note">예상은 아직 쓰지 않은 돈, 실제는 이미 쓴 돈이에요. 통화가 다르면 따로 더해요.</p></section>';
+    return h + '<p class="rp-note">' + (po ? '실제로 쓴 돈만 보여요. 예상 금액은 빠졌어요.' : '예상은 아직 쓰지 않은 돈, 실제는 이미 쓴 돈이에요.') + ' 통화가 다르면 따로 더해요.</p></section>';
+  }
+  // 리포트 안 부록만 다시 그린다
+  function bindAppendix() {
+    const box = document.getElementById('rpAppx'); if (!box) return;
+    bindToggle(box, () => { const b = document.getElementById('rpAppx'); if (!b) return; b.outerHTML = appendixHTML(); bindAppendix(); });
   }
   const catOfKind = (k) => KIND_CAT[k] || 'other';
   function rememberCur(c) { try { localStorage.setItem('tp_cur:' + st().trip.id, c); } catch (e) { /* 무시 */ } }
-  window.TPExpenses = { appendixHTML, members, lastPayer, settle, CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
+  window.TPExpenses = { appendixHTML, bindAppendix, paidOnly, members, lastPayer, settle, CURS, defaultCur, catOfKind, rememberCur, open, openEditor, openForEvent, forEvent, loose, onDay, totals, fmt, fmtSums, badgeHTML, itemsHTML, CATS };
 })();

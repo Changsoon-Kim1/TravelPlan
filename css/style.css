@@ -504,3 +504,5 @@ button.find-icon { flex: none; align-self: flex-start; border: 1px solid var(--b
 .rp-xp small { color: #64748b; }
 .rp-note { color: #64748b; font-size: 11.5px; margin-top: 8px; }
 @media print { .rp-appx { break-before: page; } .rp-xp tr { break-inside: avoid; } }
+
+.xp-tg { margin: 2px 0 8px; }
