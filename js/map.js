@@ -144,10 +144,28 @@
       }),
       '위성 (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxNativeZoom: 18, maxZoom: 19, attribution: 'Tiles © Esri — Maxar, Earthstar Geographics'
-      })
+      }),
+      '위성 (브이월드)': vwSat(),
+      '위성+지명 (브이월드)': L.layerGroup([vwSat(), L.tileLayer(VWORLD_URL('Hybrid', 'png'), Object.assign({}, VW_OPTS, { attribution: '' }))])
     };
+    // 브이월드는 국내 지도라 해외에서는 빈 화면: 타일을 하나도 못 받으면 Esri 위성으로 바꾼다
+    ['위성 (브이월드)', '위성+지명 (브이월드)'].forEach((nm) => {
+      const lay = bases[nm], sat = lay.getLayers ? lay.getLayers()[0] : lay;
+      let vok = 0, verr = 0, warned = false;
+      sat.on('tileload', () => { vok++; });
+      sat.on('tileerror', () => {
+        verr++;
+        if (!warned && vok === 0 && verr >= 8 && map.hasLayer(lay)) {
+          warned = true; map.removeLayer(lay); bases['위성 (Esri)'].addTo(map);
+          TPUtil.toast('브이월드 지도를 받을 수 없어 Esri 위성으로 바꿨어요 (브이월드는 국내만 나와요)');
+        }
+      });
+    });
+    // 고른 지도 종류를 이 기기에 기억
+    map.on('baselayerchange', (e) => { try { localStorage.setItem('tp_base', e.name); } catch (er) { /* 무시 */ } });
     const main = bases['OpenStreetMap'];
-    main.addTo(map);
+    let saved = null; try { saved = localStorage.getItem('tp_base'); } catch (er) { /* 무시 */ }
+    if (saved && bases[saved] && saved !== 'OpenStreetMap') bases[saved].addTo(map); else main.addTo(map);
     // 공식 OSM 서버가 막히면(403 등) 자동으로 대체 서버로 전환
     let ok = 0, err = 0, switched = false;
     main.on('tileload', () => { ok++; });
@@ -179,6 +197,11 @@
   }
 
   let layersCtl = null;
+  // 브이월드(국토교통부) 인증키: changsoon-kim1.github.io 에서만 동작하도록 등록된 키 (GPX Tracker와 같은 키)
+  const VWORLD_KEY = 'B5C73A21-7CE5-48A6-B61D-3EC9809F5584';
+  const VWORLD_URL = (layer, ext) => 'https://api.vworld.kr/req/wmts/1.0.0/' + VWORLD_KEY + '/' + layer + '/{z}/{y}/{x}.' + ext;
+  const VW_OPTS = { minZoom: 6, maxNativeZoom: 19, maxZoom: 19, attribution: '© 브이월드(국토교통부)' };
+  const vwSat = () => L.tileLayer(VWORLD_URL('Satellite', 'jpeg'), Object.assign({}, VW_OPTS));
   const TPMap = {
     init(opts) {
       onSelect = opts.onSelect;
